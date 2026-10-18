@@ -1,29 +1,35 @@
-# Welcome to your Lovable project
+# LoomClone (frontend only)
 
-This project was built with [Lovable](https://lovable.dev).
+A Loom-inspired screen + camera recorder UI built with React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons and TanStack Router (file-based routing, used instead of React Router).
 
-## Build with Lovable
+## Run locally (Antigravity / any editor)
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+```bash
+npm install
 npm run dev
 ```
+Open the URL Vite prints. Screen capture requires `localhost` or HTTPS and a desktop Chromium/Firefox browser.
 
-## Built with
+## Structure
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+```
+src/
+  routes/            pages (file-based routes)
+    login.tsx, signup.tsx
+    _shell.tsx       sidebar layout wrapping the app pages
+    _shell.dashboard.tsx, _shell.record.tsx, _shell.videos.index.tsx,
+    _shell.videos.$videoId.tsx, _shell.shared.tsx, _shell.favorites.tsx, _shell.settings.tsx
+  components/        app-shell, video-card, video-library, auth-form, logo
+  lib/
+    use-recorder.ts  real MediaRecorder + getDisplayMedia/getUserMedia hook
+    video-store.tsx  in-memory library (swap for a cloud store later)
+    videos.ts        types, helpers, clearly labelled SAMPLE_VIDEOS
+  styles.css         design tokens
+```
+
+## What's real vs. placeholder
+- Recording, pause/resume/stop, playback preview and download use real browser APIs.
+- Recordings live in memory for the current tab only (lost on reload).
+- Sample videos are marked "Sample" and have no media files.
+- Login/sign up are UI only; public share links need cloud storage (not connected).
+- Screen + Cam mode shows a live webcam bubble; the saved file contains the screen + mic. Canvas compositing is a next step in `use-recorder.ts`.
