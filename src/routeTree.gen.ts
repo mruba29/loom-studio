@@ -10,33 +10,155 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ShellRouteImport } from './routes/_shell'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as ShellDashboardRouteImport } from './routes/_shell.dashboard'
+import { Route as ShellFavoritesRouteImport } from './routes/_shell.favorites'
+import { Route as ShellRecordRouteImport } from './routes/_shell.record'
+import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
+import { Route as ShellSharedRouteImport } from './routes/_shell.shared'
+import { Route as ShellVideosIndexRouteImport } from './routes/_shell.videos.index'
+import { Route as ShellVideosVideoIdRouteImport } from './routes/_shell.videos.$videoId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShellRoute = ShellRouteImport.update({
+  id: '/_shell',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShellDashboardRoute = ShellDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellFavoritesRoute = ShellFavoritesRouteImport.update({
+  id: '/favorites',
+  path: '/favorites',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellRecordRoute = ShellRecordRouteImport.update({
+  id: '/record',
+  path: '/record',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSettingsRoute = ShellSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSharedRoute = ShellSharedRouteImport.update({
+  id: '/shared',
+  path: '/shared',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellVideosIndexRoute = ShellVideosIndexRouteImport.update({
+  id: '/videos/',
+  path: '/videos/',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellVideosVideoIdRoute = ShellVideosVideoIdRouteImport.update({
+  id: '/videos/$videoId',
+  path: '/videos/$videoId',
+  getParentRoute: () => ShellRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
+  '/dashboard': typeof ShellDashboardRoute
+  '/favorites': typeof ShellFavoritesRoute
+  '/record': typeof ShellRecordRoute
+  '/settings': typeof ShellSettingsRoute
+  '/shared': typeof ShellSharedRoute
+  '/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/videos/': typeof ShellVideosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
+  '/dashboard': typeof ShellDashboardRoute
+  '/favorites': typeof ShellFavoritesRoute
+  '/record': typeof ShellRecordRoute
+  '/settings': typeof ShellSettingsRoute
+  '/shared': typeof ShellSharedRoute
+  '/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/videos': typeof ShellVideosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_shell': typeof ShellRouteWithChildren
+  '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
+  '/_shell/dashboard': typeof ShellDashboardRoute
+  '/_shell/favorites': typeof ShellFavoritesRoute
+  '/_shell/record': typeof ShellRecordRoute
+  '/_shell/settings': typeof ShellSettingsRoute
+  '/_shell/shared': typeof ShellSharedRoute
+  '/_shell/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/_shell/videos/': typeof ShellVideosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/signup'
+    | '/dashboard'
+    | '/favorites'
+    | '/record'
+    | '/settings'
+    | '/shared'
+    | '/videos/$videoId'
+    | '/videos/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/login'
+    | '/signup'
+    | '/dashboard'
+    | '/favorites'
+    | '/record'
+    | '/settings'
+    | '/shared'
+    | '/videos/$videoId'
+    | '/videos'
+  id:
+    | '__root__'
+    | '/'
+    | '/_shell'
+    | '/login'
+    | '/signup'
+    | '/_shell/dashboard'
+    | '/_shell/favorites'
+    | '/_shell/record'
+    | '/_shell/settings'
+    | '/_shell/shared'
+    | '/_shell/videos/$videoId'
+    | '/_shell/videos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ShellRoute: typeof ShellRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  SignupRoute: typeof SignupRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +170,106 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_shell': {
+      id: '/_shell'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ShellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_shell/dashboard': {
+      id: '/_shell/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof ShellDashboardRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/favorites': {
+      id: '/_shell/favorites'
+      path: '/favorites'
+      fullPath: '/favorites'
+      preLoaderRoute: typeof ShellFavoritesRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/record': {
+      id: '/_shell/record'
+      path: '/record'
+      fullPath: '/record'
+      preLoaderRoute: typeof ShellRecordRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/settings': {
+      id: '/_shell/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof ShellSettingsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/shared': {
+      id: '/_shell/shared'
+      path: '/shared'
+      fullPath: '/shared'
+      preLoaderRoute: typeof ShellSharedRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/videos/': {
+      id: '/_shell/videos/'
+      path: '/videos'
+      fullPath: '/videos/'
+      preLoaderRoute: typeof ShellVideosIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/videos/$videoId': {
+      id: '/_shell/videos/$videoId'
+      path: '/videos/$videoId'
+      fullPath: '/videos/$videoId'
+      preLoaderRoute: typeof ShellVideosVideoIdRouteImport
+      parentRoute: typeof ShellRoute
+    }
   }
 }
 
+interface ShellRouteChildren {
+  ShellDashboardRoute: typeof ShellDashboardRoute
+  ShellFavoritesRoute: typeof ShellFavoritesRoute
+  ShellRecordRoute: typeof ShellRecordRoute
+  ShellSettingsRoute: typeof ShellSettingsRoute
+  ShellSharedRoute: typeof ShellSharedRoute
+  ShellVideosVideoIdRoute: typeof ShellVideosVideoIdRoute
+  ShellVideosIndexRoute: typeof ShellVideosIndexRoute
+}
+
+const ShellRouteChildren: ShellRouteChildren = {
+  ShellDashboardRoute: ShellDashboardRoute,
+  ShellFavoritesRoute: ShellFavoritesRoute,
+  ShellRecordRoute: ShellRecordRoute,
+  ShellSettingsRoute: ShellSettingsRoute,
+  ShellSharedRoute: ShellSharedRoute,
+  ShellVideosVideoIdRoute: ShellVideosVideoIdRoute,
+  ShellVideosIndexRoute: ShellVideosIndexRoute,
+}
+
+const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ShellRoute: ShellRouteWithChildren,
+  LoginRoute: LoginRoute,
+  SignupRoute: SignupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
