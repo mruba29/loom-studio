@@ -11,15 +11,25 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ShellRouteImport } from './routes/_shell'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ShellDashboardRouteImport } from './routes/_shell.dashboard'
 import { Route as ShellFavoritesRouteImport } from './routes/_shell.favorites'
+import { Route as ShellNotificationsRouteImport } from './routes/_shell.notifications'
+import { Route as ShellPortalRouteImport } from './routes/_shell.portal'
 import { Route as ShellRecordRouteImport } from './routes/_shell.record'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
 import { Route as ShellSharedRouteImport } from './routes/_shell.shared'
+import { Route as ShellAdminAuditLogsRouteImport } from './routes/_shell.admin.audit-logs'
+import { Route as ShellAdminJobsRouteImport } from './routes/_shell.admin.jobs'
+import { Route as ShellAdminModerationRouteImport } from './routes/_shell.admin.moderation'
+import { Route as ShellAdminRolesRouteImport } from './routes/_shell.admin.roles'
+import { Route as ShellAdminUsersRouteImport } from './routes/_shell.admin.users'
+import { Route as ShellAdminVideosRouteImport } from './routes/_shell.admin.videos'
 import { Route as ShellVideosIndexRouteImport } from './routes/_shell.videos.index'
 import { Route as ShellVideosVideoIdRouteImport } from './routes/_shell.videos.$videoId'
+import { Route as ShellVideosVideoIdEditRouteImport } from './routes/_shell.videos.$videoId.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,6 +38,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const ShellRoute = ShellRouteImport.update({
   id: '/_shell',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -50,6 +65,16 @@ const ShellFavoritesRoute = ShellFavoritesRouteImport.update({
   path: '/favorites',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellNotificationsRoute = ShellNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellPortalRoute = ShellPortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellRecordRoute = ShellRecordRouteImport.update({
   id: '/record',
   path: '/record',
@@ -65,6 +90,36 @@ const ShellSharedRoute = ShellSharedRouteImport.update({
   path: '/shared',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellAdminAuditLogsRoute = ShellAdminAuditLogsRouteImport.update({
+  id: '/admin/audit-logs',
+  path: '/admin/audit-logs',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminJobsRoute = ShellAdminJobsRouteImport.update({
+  id: '/admin/jobs',
+  path: '/admin/jobs',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminModerationRoute = ShellAdminModerationRouteImport.update({
+  id: '/admin/moderation',
+  path: '/admin/moderation',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminRolesRoute = ShellAdminRolesRouteImport.update({
+  id: '/admin/roles',
+  path: '/admin/roles',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminUsersRoute = ShellAdminUsersRouteImport.update({
+  id: '/admin/users',
+  path: '/admin/users',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminVideosRoute = ShellAdminVideosRouteImport.update({
+  id: '/admin/videos',
+  path: '/admin/videos',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellVideosIndexRoute = ShellVideosIndexRouteImport.update({
   id: '/videos/',
   path: '/videos/',
@@ -75,88 +130,154 @@ const ShellVideosVideoIdRoute = ShellVideosVideoIdRouteImport.update({
   path: '/videos/$videoId',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellVideosVideoIdEditRoute = ShellVideosVideoIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => ShellVideosVideoIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/dashboard': typeof ShellDashboardRoute
   '/favorites': typeof ShellFavoritesRoute
+  '/notifications': typeof ShellNotificationsRoute
+  '/portal': typeof ShellPortalRoute
   '/record': typeof ShellRecordRoute
   '/settings': typeof ShellSettingsRoute
   '/shared': typeof ShellSharedRoute
-  '/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/admin/audit-logs': typeof ShellAdminAuditLogsRoute
+  '/admin/jobs': typeof ShellAdminJobsRoute
+  '/admin/moderation': typeof ShellAdminModerationRoute
+  '/admin/roles': typeof ShellAdminRolesRoute
+  '/admin/users': typeof ShellAdminUsersRoute
+  '/admin/videos': typeof ShellAdminVideosRoute
+  '/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/videos/': typeof ShellVideosIndexRoute
+  '/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/dashboard': typeof ShellDashboardRoute
   '/favorites': typeof ShellFavoritesRoute
+  '/notifications': typeof ShellNotificationsRoute
+  '/portal': typeof ShellPortalRoute
   '/record': typeof ShellRecordRoute
   '/settings': typeof ShellSettingsRoute
   '/shared': typeof ShellSharedRoute
-  '/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/admin/audit-logs': typeof ShellAdminAuditLogsRoute
+  '/admin/jobs': typeof ShellAdminJobsRoute
+  '/admin/moderation': typeof ShellAdminModerationRoute
+  '/admin/roles': typeof ShellAdminRolesRoute
+  '/admin/users': typeof ShellAdminUsersRoute
+  '/admin/videos': typeof ShellAdminVideosRoute
+  '/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/videos': typeof ShellVideosIndexRoute
+  '/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_shell': typeof ShellRouteWithChildren
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/_shell/dashboard': typeof ShellDashboardRoute
   '/_shell/favorites': typeof ShellFavoritesRoute
+  '/_shell/notifications': typeof ShellNotificationsRoute
+  '/_shell/portal': typeof ShellPortalRoute
   '/_shell/record': typeof ShellRecordRoute
   '/_shell/settings': typeof ShellSettingsRoute
   '/_shell/shared': typeof ShellSharedRoute
-  '/_shell/videos/$videoId': typeof ShellVideosVideoIdRoute
+  '/_shell/admin/audit-logs': typeof ShellAdminAuditLogsRoute
+  '/_shell/admin/jobs': typeof ShellAdminJobsRoute
+  '/_shell/admin/moderation': typeof ShellAdminModerationRoute
+  '/_shell/admin/roles': typeof ShellAdminRolesRoute
+  '/_shell/admin/users': typeof ShellAdminUsersRoute
+  '/_shell/admin/videos': typeof ShellAdminVideosRoute
+  '/_shell/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/_shell/videos/': typeof ShellVideosIndexRoute
+  '/_shell/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forgot-password'
     | '/login'
     | '/signup'
     | '/dashboard'
     | '/favorites'
+    | '/notifications'
+    | '/portal'
     | '/record'
     | '/settings'
     | '/shared'
+    | '/admin/audit-logs'
+    | '/admin/jobs'
+    | '/admin/moderation'
+    | '/admin/roles'
+    | '/admin/users'
+    | '/admin/videos'
     | '/videos/$videoId'
     | '/videos/'
+    | '/videos/$videoId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/forgot-password'
     | '/login'
     | '/signup'
     | '/dashboard'
     | '/favorites'
+    | '/notifications'
+    | '/portal'
     | '/record'
     | '/settings'
     | '/shared'
+    | '/admin/audit-logs'
+    | '/admin/jobs'
+    | '/admin/moderation'
+    | '/admin/roles'
+    | '/admin/users'
+    | '/admin/videos'
     | '/videos/$videoId'
     | '/videos'
+    | '/videos/$videoId/edit'
   id:
     | '__root__'
     | '/'
     | '/_shell'
+    | '/forgot-password'
     | '/login'
     | '/signup'
     | '/_shell/dashboard'
     | '/_shell/favorites'
+    | '/_shell/notifications'
+    | '/_shell/portal'
     | '/_shell/record'
     | '/_shell/settings'
     | '/_shell/shared'
+    | '/_shell/admin/audit-logs'
+    | '/_shell/admin/jobs'
+    | '/_shell/admin/moderation'
+    | '/_shell/admin/roles'
+    | '/_shell/admin/users'
+    | '/_shell/admin/videos'
     | '/_shell/videos/$videoId'
     | '/_shell/videos/'
+    | '/_shell/videos/$videoId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ShellRoute: typeof ShellRouteWithChildren
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
 }
@@ -175,6 +296,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ShellRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -205,6 +333,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellFavoritesRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/notifications': {
+      id: '/_shell/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof ShellNotificationsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/portal': {
+      id: '/_shell/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof ShellPortalRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/record': {
       id: '/_shell/record'
       path: '/record'
@@ -226,6 +368,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSharedRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/admin/audit-logs': {
+      id: '/_shell/admin/audit-logs'
+      path: '/admin/audit-logs'
+      fullPath: '/admin/audit-logs'
+      preLoaderRoute: typeof ShellAdminAuditLogsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin/jobs': {
+      id: '/_shell/admin/jobs'
+      path: '/admin/jobs'
+      fullPath: '/admin/jobs'
+      preLoaderRoute: typeof ShellAdminJobsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin/moderation': {
+      id: '/_shell/admin/moderation'
+      path: '/admin/moderation'
+      fullPath: '/admin/moderation'
+      preLoaderRoute: typeof ShellAdminModerationRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin/roles': {
+      id: '/_shell/admin/roles'
+      path: '/admin/roles'
+      fullPath: '/admin/roles'
+      preLoaderRoute: typeof ShellAdminRolesRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin/users': {
+      id: '/_shell/admin/users'
+      path: '/admin/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof ShellAdminUsersRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin/videos': {
+      id: '/_shell/admin/videos'
+      path: '/admin/videos'
+      fullPath: '/admin/videos'
+      preLoaderRoute: typeof ShellAdminVideosRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/videos/': {
       id: '/_shell/videos/'
       path: '/videos'
@@ -240,26 +424,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellVideosVideoIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/videos/$videoId/edit': {
+      id: '/_shell/videos/$videoId/edit'
+      path: '/edit'
+      fullPath: '/videos/$videoId/edit'
+      preLoaderRoute: typeof ShellVideosVideoIdEditRouteImport
+      parentRoute: typeof ShellVideosVideoIdRoute
+    }
   }
 }
+
+interface ShellVideosVideoIdRouteChildren {
+  ShellVideosVideoIdEditRoute: typeof ShellVideosVideoIdEditRoute
+}
+
+const ShellVideosVideoIdRouteChildren: ShellVideosVideoIdRouteChildren = {
+  ShellVideosVideoIdEditRoute: ShellVideosVideoIdEditRoute,
+}
+
+const ShellVideosVideoIdRouteWithChildren =
+  ShellVideosVideoIdRoute._addFileChildren(ShellVideosVideoIdRouteChildren)
 
 interface ShellRouteChildren {
   ShellDashboardRoute: typeof ShellDashboardRoute
   ShellFavoritesRoute: typeof ShellFavoritesRoute
+  ShellNotificationsRoute: typeof ShellNotificationsRoute
+  ShellPortalRoute: typeof ShellPortalRoute
   ShellRecordRoute: typeof ShellRecordRoute
   ShellSettingsRoute: typeof ShellSettingsRoute
   ShellSharedRoute: typeof ShellSharedRoute
-  ShellVideosVideoIdRoute: typeof ShellVideosVideoIdRoute
+  ShellAdminAuditLogsRoute: typeof ShellAdminAuditLogsRoute
+  ShellAdminJobsRoute: typeof ShellAdminJobsRoute
+  ShellAdminModerationRoute: typeof ShellAdminModerationRoute
+  ShellAdminRolesRoute: typeof ShellAdminRolesRoute
+  ShellAdminUsersRoute: typeof ShellAdminUsersRoute
+  ShellAdminVideosRoute: typeof ShellAdminVideosRoute
+  ShellVideosVideoIdRoute: typeof ShellVideosVideoIdRouteWithChildren
   ShellVideosIndexRoute: typeof ShellVideosIndexRoute
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
   ShellDashboardRoute: ShellDashboardRoute,
   ShellFavoritesRoute: ShellFavoritesRoute,
+  ShellNotificationsRoute: ShellNotificationsRoute,
+  ShellPortalRoute: ShellPortalRoute,
   ShellRecordRoute: ShellRecordRoute,
   ShellSettingsRoute: ShellSettingsRoute,
   ShellSharedRoute: ShellSharedRoute,
-  ShellVideosVideoIdRoute: ShellVideosVideoIdRoute,
+  ShellAdminAuditLogsRoute: ShellAdminAuditLogsRoute,
+  ShellAdminJobsRoute: ShellAdminJobsRoute,
+  ShellAdminModerationRoute: ShellAdminModerationRoute,
+  ShellAdminRolesRoute: ShellAdminRolesRoute,
+  ShellAdminUsersRoute: ShellAdminUsersRoute,
+  ShellAdminVideosRoute: ShellAdminVideosRoute,
+  ShellVideosVideoIdRoute: ShellVideosVideoIdRouteWithChildren,
   ShellVideosIndexRoute: ShellVideosIndexRoute,
 }
 
@@ -268,6 +486,7 @@ const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ShellRoute: ShellRouteWithChildren,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
 }

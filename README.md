@@ -8,6 +8,7 @@ A Loom-inspired screen + camera recorder UI built with React 19, TypeScript, Vit
 npm install
 npm run dev
 ```
+
 Open the URL Vite prints. Screen capture requires `localhost` or HTTPS and a desktop Chromium/Firefox browser.
 
 ## Structure
@@ -28,6 +29,7 @@ src/
 ```
 
 ## What's real vs. placeholder
+
 - Recording, pause/resume/stop, playback preview and download use real browser APIs.
 - Recordings live in memory for the current tab only (lost on reload).
 - Sample videos are marked "Sample" and have no media files.

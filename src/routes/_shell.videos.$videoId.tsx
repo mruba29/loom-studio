@@ -1,93 +1,770 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Download, Link2, Star, Trash2, Info, Check } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowLeft,
+  Download,
+  Link2,
+  Star,
+  Trash2,
+  Info,
+  Check,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Share2,
+  Edit3,
+  MessageSquare,
+  FileText,
+  Bookmark,
+  Eye,
+  Send,
+  Sparkles,
+  Code2,
+  Lock,
+} from "lucide-react";
+import { useState, useRef } from "react";
 import { useVideos } from "@/lib/video-store";
 import { formatDate, formatDuration } from "@/lib/videos";
-import { EmptyState, Thumbnail } from "@/components/video-card";
+import { EmptyState } from "@/components/video-card";
 
 export const Route = createFileRoute("/_shell/videos/$videoId")({
   head: () => ({
     meta: [
-      { title: "Watch video — LoomClone" },
-      { name: "description", content: "Watch, download and share this recording." },
-      { property: "og:title", content: "Watch video — LoomClone" },
-      { property: "og:description", content: "Watch, download and share this recording." },
+      { title: "Watch Video — Loom Studio" },
+      { name: "description", content: "Watch, share, and collaborate with async video messages." },
     ],
   }),
-  component: Player,
+  component: VideoPlayerPage,
 });
 
-function Player() {
+function VideoPlayerPage() {
   const { videoId } = Route.useParams();
-  const { videos, toggleFavorite, remove } = useVideos();
+  const { videos, toggleFavorite, remove, addComment, user } = useVideos();
   const nav = useNavigate();
-  const [copied, setCopied] = useState(false);
-  const video = videos.find((v) => v.id === videoId);
 
-  if (!video)
-    return <EmptyState title="Video not found" text="It may have been deleted, or it was a local recording from a previous session." action={<Link to="/videos" className="btn btn-primary">Back to My Videos</Link>} />;
+  const [copied, setCopied] = useState(false);
+  const [embedCopied, setEmbedCopied] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+  // Active Tab
+  const [activeTab, setActiveTab] = useState<"transcript" | "chapters" | "comments" | "analytics">(
+    "transcript",
+  );
+
+  // Custom Player Controls state (for both blobUrl and simulated sample preview)
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
+  const [isMuted, setIsMuted] = useState(false);
+  const [transcriptSearch, setTranscriptSearch] = useState("");
+  const [newCommentText, setNewCommentText] = useState("");
+
+  // Emoji Reactions State
+  const [reactions, setReactions] = useState<{ [key: string]: number }>({
+    "👍": 14,
+    "🚀": 8,
+    "💡": 12,
+    "❤️": 5,
+    "🔥": 9,
+  });
+  const [userReacted, setUserReacted] = useState<{ [key: string]: boolean }>({});
+
+  const video = videos.find((v) => v.id === videoId);
+  const realVideoRef = useRef<HTMLVideoElement>(null);
+
+  if (!video) {
+    return (
+      <EmptyState
+        title="Video not found"
+        text="This video may have been deleted, or it was an in-memory session recording from a previous page session."
+        action={
+          <Link to="/videos" className="btn btn-primary">
+            Back to My Videos
+          </Link>
+        }
+      />
+    );
+  }
 
   const ext = video.mimeType?.includes("mp4") ? "mp4" : "webm";
+  const duration = video.durationSec || 60;
+
   const copyLink = async () => {
-    await navigator.clipboard?.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    if (typeof window !== "undefined") {
+      await navigator.clipboard?.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
+
+  const copyEmbed = async () => {
+    const embedCode = `<iframe src="${typeof window !== "undefined" ? window.location.href : ""}" width="640" height="360" frameborder="0" allowfullscreen></iframe>`;
+    await navigator.clipboard?.writeText(embedCode);
+    setEmbedCopied(true);
+    setTimeout(() => setEmbedCopied(false), 2000);
+  };
+
+  const handleSeek = (targetSec: number) => {
+    const clamped = Math.max(0, Math.min(targetSec, duration));
+    setCurrentTimeSec(clamped);
+    if (realVideoRef.current) {
+      realVideoRef.current.currentTime = clamped;
+    }
+  };
+
+  const togglePlay = () => {
+    if (realVideoRef.current) {
+      if (isPlaying) {
+        realVideoRef.current.pause();
+      } else {
+        realVideoRef.current.play();
+      }
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const handleEmojiClick = (emoji: string) => {
+    setUserReacted((prev) => {
+      const active = !prev[emoji];
+      setReactions((r) => ({
+        ...r,
+        [emoji]: (r[emoji] || 0) + (active ? 1 : -1),
+      }));
+      return { ...prev, [emoji]: active };
+    });
+  };
+
+  const handleCommentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCommentText.trim()) return;
+    addComment(video.id, newCommentText.trim(), Math.floor(currentTimeSec));
+    setNewCommentText("");
+  };
+
+  const filteredTranscript = (video.transcript || []).filter((item) =>
+    item.text.toLowerCase().includes(transcriptSearch.toLowerCase()),
+  );
 
   return (
     <div className="space-y-6">
-      <Link to="/videos" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> My Videos
-      </Link>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          {video.blobUrl ? (
-            <video src={video.blobUrl} controls className="aspect-video w-full rounded-2xl bg-foreground" />
-          ) : (
-            <div className="relative">
-              <Thumbnail video={video} />
-              <div className="absolute inset-x-0 bottom-0 m-3 rounded-xl bg-background/95 p-3 text-sm">
-                Sample video for UI preview — there is no media file to play.
+      {/* Back Button & Action Header */}
+      <div className="flex items-center justify-between">
+        <Link
+          to="/videos"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground transition"
+        >
+          <ArrowLeft className="h-4 w-4" /> My Videos
+        </Link>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => toggleFavorite(video.id)}
+            className={`btn btn-outline py-1.5 px-3 text-xs font-semibold ${
+              video.favorite ? "border-primary text-primary bg-primary/5" : ""
+            }`}
+          >
+            <Star className={`h-3.5 w-3.5 ${video.favorite ? "fill-current text-primary" : ""}`} />
+            <span>{video.favorite ? "Favorited" : "Favorite"}</span>
+          </button>
+
+          <button
+            onClick={() => setShareModalOpen(true)}
+            className="btn btn-primary py-1.5 px-3 text-xs font-semibold shadow-glow"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Share</span>
+          </button>
+
+          <Link
+            to="/videos/$videoId/edit"
+            params={{ videoId: video.id }}
+            className="btn btn-outline py-1.5 px-3 text-xs font-semibold"
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            <span>Edit</span>
+          </Link>
+
+          <button
+            onClick={() => setDeleteModalOpen(true)}
+            className="btn btn-ghost py-1.5 px-2.5 text-xs text-destructive hover:bg-destructive/10"
+            aria-label="Delete video"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Main Player & Interactive Tabs Column */}
+        <div className="lg:col-span-8 space-y-6">
+          {/* Custom Video Player Canvas */}
+          <div className="relative aspect-video w-full overflow-hidden rounded-3xl border bg-black shadow-2xl flex flex-col justify-between group">
+            {(!video.visibility || video.visibility !== "private" || user?.role === "admin" || video.ownerId === user?.id || video.author?.id === user?.id) ? (
+              (video.blobUrl || video.playbackUrl || (video.storageKey && !video.isSample)) ? (
+                <video
+                  ref={realVideoRef}
+                  src={video.blobUrl || video.playbackUrl || `/api/videos/${video.id}/playback`}
+                  controls
+                  playsInline
+                  className="h-full w-full object-contain"
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onTimeUpdate={(e) => setCurrentTimeSec((e.target as HTMLVideoElement).currentTime)}
+                />
+              ) : (
+                // Interactive Sample Preview Player with full controls
+                <div
+                  className="relative h-full w-full flex flex-col justify-between p-6 select-none"
+                  style={{
+                    background: `linear-gradient(135deg, oklch(0.50 0.20 ${video.hue}), oklch(0.28 0.25 ${video.hue + 40}))`,
+                  }}
+                >
+                  {/* Top Overlay Badge */}
+                  <div className="flex items-center justify-between text-white/90">
+                    <span className="rounded-md bg-black/50 px-2.5 py-1 text-xs font-bold uppercase backdrop-blur-md">
+                      Sample Preview Mode
+                    </span>
+                    <span className="rounded-md bg-black/50 px-2.5 py-1 text-xs font-medium backdrop-blur-md">
+                      1080p · 60fps
+                    </span>
+                  </div>
+
+                  {/* Center Play/Pause button */}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <button
+                      onClick={togglePlay}
+                      className="pointer-events-auto grid h-20 w-20 place-items-center rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur-md shadow-2xl transition duration-200 group-hover:scale-110"
+                    >
+                      {isPlaying ? (
+                        <Pause className="h-10 w-10 fill-current" />
+                      ) : (
+                        <Play className="h-10 w-10 fill-current translate-x-1" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Bottom Player Controls Bar */}
+                  <div className="mt-auto space-y-2 rounded-2xl bg-black/60 p-3 backdrop-blur-md text-white">
+                    {/* Scrubber timeline */}
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-mono font-medium">
+                        {formatDuration(Math.floor(currentTimeSec))}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration}
+                        value={currentTimeSec}
+                        onChange={(e) => handleSeek(Number(e.target.value))}
+                        className="flex-1 accent-primary h-1.5 bg-white/30 rounded-lg cursor-pointer"
+                      />
+                      <span className="text-xs font-mono font-medium text-white/70">
+                        {formatDuration(duration)}
+                      </span>
+                    </div>
+
+                    {/* Playback action buttons */}
+                    <div className="flex items-center justify-between pt-1 text-xs">
+                      <div className="flex items-center gap-3">
+                        <button onClick={togglePlay} className="hover:text-primary transition">
+                          {isPlaying ? (
+                            <Pause className="h-4 w-4" />
+                          ) : (
+                            <Play className="h-4 w-4 fill-current" />
+                          )}
+                        </button>
+                        <button
+                          onClick={() => setIsMuted(!isMuted)}
+                          className="hover:text-primary transition"
+                        >
+                          {isMuted ? (
+                            <VolumeX className="h-4 w-4" />
+                          ) : (
+                            <Volume2 className="h-4 w-4" />
+                          )}
+                        </button>
+                        <span className="text-white/50">|</span>
+                        {/* Playback speed selector */}
+                        <div className="flex items-center gap-1 font-mono">
+                          {[1, 1.25, 1.5, 2].map((speed) => (
+                            <button
+                              key={speed}
+                              onClick={() => setPlaybackSpeed(speed)}
+                              className={`rounded px-1.5 py-0.5 text-[11px] ${
+                                playbackSpeed === speed
+                                  ? "bg-primary text-white font-bold"
+                                  : "text-white/70 hover:text-white"
+                              }`}
+                            >
+                              {speed}x
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => alert("Full screen preview requested.")}
+                        className="hover:text-primary transition"
+                      >
+                        <Maximize2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="relative h-full w-full flex flex-col items-center justify-center p-6 text-center bg-black/95 text-white space-y-3">
+                <div className="h-16 w-16 rounded-full bg-destructive/20 border border-destructive/40 grid place-items-center text-destructive">
+                  <Lock className="h-8 w-8" />
+                </div>
+                <div className="max-w-md space-y-1">
+                  <p className="text-lg font-bold text-white">Private Video Restricted</p>
+                  <p className="text-xs text-white/70">
+                    This video is set to private. You must be signed in as the owner or an administrator to view and play this recording.
+                  </p>
+                </div>
               </div>
+            )}
+          </div>
+
+          {/* Video Metadata Header */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <h1 className="text-2xl font-black text-foreground tracking-tight sm:text-3xl">
+                {video.title}
+              </h1>
+              <span className="self-start rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 capitalize border border-emerald-300">
+                {video.visibility || "Public"}
+              </span>
             </div>
-          )}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-xl font-bold sm:text-2xl">{video.title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{formatDate(video.createdAt)} · {formatDuration(video.durationSec)}</p>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <div className="grid h-6 w-6 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">
+                  {video.author?.name?.[0] || "U"}
+                </div>
+                <span className="font-semibold text-foreground">
+                  {video.author?.name || "Workspace Member"}
+                </span>
+              </div>
+              <span>•</span>
+              <span>{formatDate(video.createdAt)}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Eye className="h-3.5 w-3.5" />
+                {(video.views || 0).toLocaleString()} views
+              </span>
             </div>
-            <button onClick={() => toggleFavorite(video.id)} className="btn btn-outline shrink-0">
-              <Star className={`h-4 w-4 ${video.favorite ? "fill-current text-primary" : ""}`} /> {video.favorite ? "Favorited" : "Favorite"}
-            </button>
+
+            {video.description && (
+              <p className="text-sm text-muted-foreground leading-relaxed pt-1">
+                {video.description}
+              </p>
+            )}
+
+            {/* Quick Emoji Reaction Buttons */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
+              <span className="text-xs font-semibold text-muted-foreground mr-1">Reactions:</span>
+              {Object.entries(reactions).map(([emoji, count]) => (
+                <button
+                  key={emoji}
+                  onClick={() => handleEmojiClick(emoji)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition ${
+                    userReacted[emoji]
+                      ? "bg-primary/10 border-primary text-primary"
+                      : "bg-card hover:bg-muted text-foreground"
+                  }`}
+                >
+                  <span>{emoji}</span>
+                  <span>{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tabbed Interactive Section */}
+          <div className="space-y-4 pt-4 border-t">
+            <div className="flex border-b text-sm font-semibold gap-6 overflow-x-auto">
+              <button
+                onClick={() => setActiveTab("transcript")}
+                className={`pb-3 relative transition flex items-center gap-2 ${
+                  activeTab === "transcript"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <FileText className="h-4 w-4" />
+                <span>Transcript</span>
+              </button>
+              <button
+                onClick={() => setActiveTab("chapters")}
+                className={`pb-3 relative transition flex items-center gap-2 ${
+                  activeTab === "chapters"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Bookmark className="h-4 w-4" />
+                <span>Chapters ({video.chapters?.length || 0})</span>
+              </button>
+              <button
+                onClick={() => setActiveTab("comments")}
+                className={`pb-3 relative transition flex items-center gap-2 ${
+                  activeTab === "comments"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Comments ({(video.comments || []).length})</span>
+              </button>
+              <button
+                onClick={() => setActiveTab("analytics")}
+                className={`pb-3 relative transition flex items-center gap-2 ${
+                  activeTab === "analytics"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Eye className="h-4 w-4" />
+                <span>Analytics & Specs</span>
+              </button>
+            </div>
+
+            {/* TAB 1: TRANSCRIPT */}
+            {activeTab === "transcript" && (
+              <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-card">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Speech-to-Text Transcript (Whisper AI)
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Search in transcript…"
+                    value={transcriptSearch}
+                    onChange={(e) => setTranscriptSearch(e.target.value)}
+                    className="input-field max-w-[220px] py-1 text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-2 divide-y">
+                  {filteredTranscript.length > 0 ? (
+                    filteredTranscript.map((line, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-3 py-2.5 hover:bg-muted/40 rounded-xl px-2 transition group"
+                      >
+                        <button
+                          onClick={() => handleSeek(line.time)}
+                          className="shrink-0 rounded-lg bg-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-primary hover:bg-primary hover:text-white transition"
+                        >
+                          {formatDuration(line.time)}
+                        </button>
+                        <p className="text-sm text-foreground/90 leading-relaxed">{line.text}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-8 text-center text-xs text-muted-foreground">
+                      No transcript lines match "{transcriptSearch}".
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: CHAPTERS */}
+            {activeTab === "chapters" && (
+              <div className="rounded-2xl border bg-card p-5 shadow-card space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Video Chapters
+                </h3>
+                <div className="space-y-2">
+                  {video.chapters && video.chapters.length > 0 ? (
+                    video.chapters.map((chap, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleSeek(chap.time)}
+                        className="flex w-full items-center justify-between p-3 rounded-xl border hover:border-primary hover:bg-primary/5 transition text-left"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
+                            {formatDuration(chap.time)}
+                          </span>
+                          <span className="text-sm font-semibold text-foreground">
+                            {chap.title}
+                          </span>
+                        </div>
+                        <Play className="h-3.5 w-3.5 text-muted-foreground" />
+                      </button>
+                    ))
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-4 text-center">
+                      No chapters defined for this recording.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: COMMENTS */}
+            {activeTab === "comments" && (
+              <div className="rounded-2xl border bg-card p-5 shadow-card space-y-5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Timeline Comments & Feedback
+                </h3>
+
+                {/* Add new comment form */}
+                <form onSubmit={handleCommentSubmit} className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      required
+                      placeholder={`Comment at ${formatDuration(Math.floor(currentTimeSec))}…`}
+                      value={newCommentText}
+                      onChange={(e) => setNewCommentText(e.target.value)}
+                      className="input-field text-sm"
+                    />
+                    <button type="submit" className="btn btn-primary px-4 shadow-sm shrink-0">
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Your comment will automatically link to the current player timestamp (
+                    {formatDuration(Math.floor(currentTimeSec))}).
+                  </p>
+                </form>
+
+                {/* Comments List */}
+                <div className="space-y-3 pt-2">
+                  {video.comments && video.comments.length > 0 ? (
+                    video.comments.map((comment) => (
+                      <div
+                        key={comment.id}
+                        className="p-3.5 rounded-xl border bg-muted/20 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="grid h-6 w-6 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">
+                              {comment.avatar || "U"}
+                            </div>
+                            <span className="font-bold text-xs">{comment.author}</span>
+                            {comment.timestamp !== undefined && (
+                              <button
+                                onClick={() => handleSeek(comment.timestamp!)}
+                                className="font-mono text-[10px] font-bold text-primary bg-primary/10 px-1.5 py-0.2 rounded"
+                              >
+                                @ {formatDuration(comment.timestamp)}
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground">
+                            {comment.createdAt}
+                          </span>
+                        </div>
+                        <p className="text-xs text-foreground/90 pl-8">{comment.text}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-6 text-xs text-muted-foreground">
+                      No comments yet. Be the first to start the conversation!
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: ANALYTICS */}
+            {activeTab === "analytics" && (
+              <div className="rounded-2xl border bg-card p-5 shadow-card space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Video Specifications & Performance
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-muted-foreground">Resolution</p>
+                    <p className="font-bold text-sm text-foreground mt-0.5">1080p (Full HD)</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-muted-foreground">Frame Rate</p>
+                    <p className="font-bold text-sm text-foreground mt-0.5">60 fps</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-muted-foreground">Format / Codec</p>
+                    <p className="font-bold text-sm text-foreground mt-0.5">
+                      {video.mimeType || "VP9 / Opus"}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-muted/40 border">
+                    <p className="text-muted-foreground">Avg. Completion</p>
+                    <p className="font-bold text-sm text-foreground mt-0.5">84.2%</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
-        <aside className="h-fit space-y-4 rounded-2xl border bg-card p-5 shadow-card">
-          <h2 className="font-bold">Share</h2>
-          <div className="flex gap-2">
-            <input readOnly className="input-field min-w-0 text-xs" value={typeof window !== "undefined" ? window.location.href : ""} />
-            <button onClick={copyLink} className="btn btn-primary shrink-0">
-              {copied ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />} {copied ? "Copied" : "Share Link"}
+
+        {/* Sidebar Sharing & Download Box */}
+        <aside className="lg:col-span-4 space-y-5">
+          <div className="rounded-3xl border bg-card p-6 shadow-card space-y-5">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Share this video</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Anyone with this link can watch without registering.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-muted-foreground">Public Link</span>
+              <div className="flex gap-2">
+                <input
+                  readOnly
+                  className="input-field min-w-0 text-xs font-mono"
+                  value={typeof window !== "undefined" ? window.location.href : ""}
+                />
+                <button onClick={copyLink} className="btn btn-primary shrink-0 text-xs font-bold">
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-muted-foreground">Embed HTML</span>
+              <div className="flex gap-2">
+                <input
+                  readOnly
+                  className="input-field min-w-0 text-xs font-mono"
+                  value={`<iframe src="${typeof window !== "undefined" ? window.location.href : ""}" width="640" height="360" allowfullscreen></iframe>`}
+                />
+                <button
+                  onClick={copyEmbed}
+                  className="btn btn-outline shrink-0 text-xs font-semibold"
+                >
+                  {embedCopied ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Code2 className="h-3.5 w-3.5" />
+                  )}
+                  {embedCopied ? "Copied" : "Embed"}
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-primary/5 p-3.5 border border-primary/10 text-xs text-muted-foreground flex items-start gap-2.5">
+              <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <span>
+                Local in-memory video files play inside your current tab. Permanent cloud sharing
+                connects in the next backend phase.
+              </span>
+            </div>
+
+            {video.blobUrl ? (
+              <a
+                href={video.blobUrl}
+                download={`${video.title || "recording"}.${ext}`}
+                className="btn btn-outline w-full py-2.5 font-semibold"
+              >
+                <Download className="h-4 w-4" /> Download Local File
+              </a>
+            ) : (
+              <button
+                disabled
+                className="btn btn-outline w-full py-2.5 font-semibold text-muted-foreground"
+              >
+                <Download className="h-4 w-4" /> Download (Sample Demo)
+              </button>
+            )}
+
+            <button
+              onClick={() => setDeleteModalOpen(true)}
+              className="btn btn-ghost w-full py-2 text-xs text-destructive hover:bg-destructive/10"
+            >
+              <Trash2 className="h-4 w-4" /> Delete Video
             </button>
           </div>
-          <p className="flex gap-2 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-            <Info className="h-4 w-4 shrink-0" />
-            Public sharing needs cloud storage, which isn't connected yet. This link only works in your own browser.
-          </p>
-          {video.blobUrl ? (
-            <a href={video.blobUrl} download={`${video.title}.${ext}`} className="btn btn-outline w-full">
-              <Download className="h-4 w-4" /> Download
-            </a>
-          ) : (
-            <button disabled className="btn btn-outline w-full"><Download className="h-4 w-4" /> Download (no file)</button>
-          )}
-          <button
-            onClick={() => { if (confirm("Delete this video?")) { remove(video.id); nav({ to: "/videos" }); } }}
-            className="btn btn-ghost w-full text-destructive"
-          >
-            <Trash2 className="h-4 w-4" /> Delete video
-          </button>
         </aside>
       </div>
+
+      {/* Share Modal Dialog */}
+      {shareModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
+            onClick={() => setShareModalOpen(false)}
+          />
+          <div className="relative w-full max-w-lg rounded-3xl border bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
+            <h3 className="text-xl font-bold">Share Video</h3>
+            <p className="text-xs text-muted-foreground">
+              Send this recording directly to teammates or copy an embed code for documentation.
+            </p>
+
+            <div className="space-y-3 pt-2">
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>Copy Shareable URL</span>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={typeof window !== "undefined" ? window.location.href : ""}
+                    className="input-field text-xs font-mono"
+                  />
+                  <button onClick={copyLink} className="btn btn-primary text-xs shrink-0 font-bold">
+                    {copied ? "Copied!" : "Copy Link"}
+                  </button>
+                </div>
+              </label>
+
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>Send to Email</span>
+                <input placeholder="teammate@company.com" className="input-field text-xs" />
+              </label>
+            </div>
+
+            <div className="flex justify-end pt-3">
+              <button
+                onClick={() => setShareModalOpen(false)}
+                className="btn btn-outline text-xs font-semibold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      {deleteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
+            onClick={() => setDeleteModalOpen(false)}
+          />
+          <div className="relative w-full max-w-md rounded-3xl border bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
+            <h3 className="text-lg font-bold text-destructive">Delete this recording?</h3>
+            <p className="text-xs text-muted-foreground">
+              Are you sure you want to delete{" "}
+              <strong className="text-foreground">"{video.title}"</strong>? This action cannot be
+              undone.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setDeleteModalOpen(false)} className="btn btn-outline text-xs">
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  remove(video.id);
+                  setDeleteModalOpen(false);
+                  nav({ to: "/videos" });
+                }}
+                className="btn btn-danger text-xs font-bold"
+              >
+                Permanently Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

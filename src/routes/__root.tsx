@@ -79,16 +79,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "LoomClone" },
-      { name: "description", content: "Record your screen and camera and share async video messages." },
-      { property: "og:title", content: "LoomClone" },
-      { property: "og:description", content: "Record your screen and camera and share async video messages." },
+      { title: "Loom Studio — Integrated Video Platform" },
+      {
+        name: "description",
+        content:
+          "Record your screen and camera, collaborate with async video messages, and manage content.",
+      },
+      { property: "og:title", content: "Loom Studio — Integrated Video Platform" },
+      {
+        property: "og:description",
+        content:
+          "Record your screen and camera, collaborate with async video messages, and manage content.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+      },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],

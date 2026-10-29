@@ -2,14 +2,22 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
   beforeLoad: () => {
-    throw redirect({ to: "/login" });
+    throw redirect({ to: "/dashboard" });
   },
   head: () => ({
     meta: [
-      { title: "LoomClone — Record and share video messages" },
-      { name: "description", content: "Record your screen and camera and share async video messages." },
-      { property: "og:title", content: "LoomClone — Record and share video messages" },
-      { property: "og:description", content: "Record your screen and camera and share async video messages." },
+      { title: "Loom Studio — Integrated Video Platform" },
+      {
+        name: "description",
+        content:
+          "Record your screen and camera, collaborate with async video messages, and manage content.",
+      },
+      { property: "og:title", content: "Loom Studio — Integrated Video Platform" },
+      {
+        property: "og:description",
+        content:
+          "Record your screen and camera, collaborate with async video messages, and manage content.",
+      },
     ],
   }),
 });

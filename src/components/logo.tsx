@@ -6,7 +6,7 @@ export function Logo() {
       <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient shadow-glow">
         <span className="h-3 w-3 rounded-full bg-primary-foreground" />
       </span>
-      <span className="text-lg">LoomClone</span>
+      <span className="text-lg">Loom Studio</span>
     </Link>
   );
 }

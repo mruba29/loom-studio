@@ -1,0 +1,439 @@
+[
+  {
+    "id": "vid-1793285864568-lhtuk",
+    "title": "sample vedio",
+    "description": "Uploaded to Loom Studio CMS",
+    "ownerId": "u-1",
+    "author": {
+      "id": "u-1",
+      "name": "Alex Morgan",
+      "email": "alex@example.com",
+      "role": "admin",
+      "avatar": "AM"
+    },
+    "originalFilename": "sample vedio.mp4",
+    "storageKey": "vid-1793285864568-lhtuk.mp4",
+    "fileSize": 2305487,
+    "mimeType": "video/mp4",
+    "durationSec": 30,
+    "hue": 162,
+    "createdAt": "2026-10-29T14:57:44.632Z",
+    "updatedAt": "2026-10-29T15:04:56.757Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "public",
+    "views": 3,
+    "favorite": false,
+    "shared": true,
+    "isSample": false,
+    "category": "Product Walkthroughs",
+    "tags": [
+      "Upload",
+      "Product Walkthroughs"
+    ],
+    "chapters": [],
+    "transcript": [],
+    "comments": []
+  },
+  {
+    "id": "rec-1792995457082-ahso4",
+    "title": "Test Video",
+    "description": "Testing POST",
+    "ownerId": "u-1",
+    "author": {
+      "id": "u-1",
+      "name": "Alex Morgan",
+      "email": "alex@example.com",
+      "role": "admin",
+      "avatar": "AM"
+    },
+    "originalFilename": "rec-1792995457082-ahso4.webm",
+    "storageKey": "rec-1792995457082-ahso4.webm",
+    "fileSize": 0,
+    "mimeType": "video/webm",
+    "durationSec": 0,
+    "hue": 167,
+    "createdAt": "2026-10-26T06:17:37.082Z",
+    "updatedAt": "2026-10-29T15:04:56.767Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "public",
+    "views": 20,
+    "favorite": false,
+    "shared": true,
+    "isSample": false,
+    "category": "General",
+    "tags": [
+      "Recording"
+    ],
+    "chapters": [],
+    "transcript": [],
+    "comments": []
+  },
+  {
+    "id": "sample-1",
+    "title": "Q3 product roadmap walkthrough",
+    "description": "A deep dive into our core product initiatives for Q3, including workspace analytics and improved team sharing.",
+    "ownerId": "u-1",
+    "author": {
+      "id": "u-1",
+      "name": "Alex Morgan",
+      "email": "alex@example.com",
+      "avatar": "AM",
+      "role": "Product Lead"
+    },
+    "originalFilename": "recording-1.webm",
+    "storageKey": "sample-sample-1.webm",
+    "fileSize": 74880000,
+    "mimeType": "video/webm",
+    "durationSec": 312,
+    "hue": 268,
+    "createdAt": "2026-10-26T01:13:31.477Z",
+    "updatedAt": "2026-10-26T01:13:31.477Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "public",
+    "views": 1420,
+    "favorite": true,
+    "shared": true,
+    "isSample": true,
+    "category": "Product Walkthroughs",
+    "tags": [
+      "Product",
+      "Roadmap",
+      "Q3",
+      "Planning"
+    ],
+    "chapters": [
+      {
+        "time": 0,
+        "title": "Overview & Objectives"
+      },
+      {
+        "time": 75,
+        "title": "Feature Highlights"
+      },
+      {
+        "time": 180,
+        "title": "Release Timeline"
+      },
+      {
+        "time": 260,
+        "title": "Q&A and Next Steps"
+      }
+    ],
+    "transcript": [
+      {
+        "time": 0,
+        "text": "Welcome everyone! Today I want to walk you through our planned roadmap for the upcoming quarter."
+      },
+      {
+        "time": 35,
+        "text": "First, our main focus is making team video async communication seamless and blazing fast."
+      },
+      {
+        "time": 75,
+        "text": "Let's take a look at the feature highlights on slide four, specifically the new studio recorder."
+      },
+      {
+        "time": 125,
+        "text": "Notice how the canvas compositing works directly inside the browser with zero lag."
+      },
+      {
+        "time": 180,
+        "text": "Our target rollout begins next month for beta testers, followed by a general release."
+      },
+      {
+        "time": 260,
+        "text": "Please leave your comments and feedback directly in the timeline below. Thanks for watching!"
+      }
+    ],
+    "comments": [
+      {
+        "id": "c-1",
+        "author": "Sarah Connor",
+        "avatar": "SC",
+        "text": "Great roadmap breakdown! Love the new player scrubber.",
+        "createdAt": "2 hours ago",
+        "timestamp": 82
+      },
+      {
+        "id": "c-2",
+        "author": "David Miller",
+        "avatar": "DM",
+        "text": "When will the API for webhooks be ready for test?",
+        "createdAt": "4 hours ago",
+        "timestamp": 190
+      }
+    ]
+  },
+  {
+    "id": "sample-2",
+    "title": "Bug repro: checkout button modal flicker",
+    "description": "Screen capture demonstrating the race condition when double clicking the complete purchase button.",
+    "ownerId": "u-2",
+    "author": {
+      "id": "u-2",
+      "name": "Elena Rostova",
+      "email": "elena@example.com",
+      "avatar": "AM",
+      "role": "QA Engineer"
+    },
+    "originalFilename": "recording-2.webm",
+    "storageKey": "sample-sample-2.webm",
+    "fileSize": 17760000,
+    "mimeType": "video/webm",
+    "durationSec": 74,
+    "hue": 295,
+    "createdAt": "2026-10-25T06:01:31.477Z",
+    "updatedAt": "2026-10-25T06:01:31.477Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "unlisted",
+    "views": 89,
+    "favorite": false,
+    "shared": false,
+    "isSample": true,
+    "category": "Bug Reports",
+    "tags": [
+      "Engineering",
+      "Bug",
+      "Frontend",
+      "Checkout"
+    ],
+    "chapters": [
+      {
+        "time": 0,
+        "title": "Steps to Reproduce"
+      },
+      {
+        "time": 30,
+        "title": "Console Log Inspection"
+      },
+      {
+        "time": 55,
+        "title": "Expected vs Actual Behavior"
+      }
+    ],
+    "transcript": [
+      {
+        "time": 0,
+        "text": "Quick recording to show the intermittent flicker on the checkout submit button."
+      },
+      {
+        "time": 25,
+        "text": "If we throttle network to 3G and click twice quickly, notice the dialog closes and reopens."
+      },
+      {
+        "time": 50,
+        "text": "Here is the error log in DevTools showing the duplicate mutation request."
+      }
+    ],
+    "comments": [
+      {
+        "id": "c-3",
+        "author": "Marcus Vance",
+        "avatar": "MV",
+        "text": "I can take this ticket! Looks like a debounce is missing.",
+        "createdAt": "1 day ago",
+        "timestamp": 40
+      }
+    ]
+  },
+  {
+    "id": "sample-3",
+    "title": "Onboarding flow feedback & UX polish",
+    "description": "Detailed feedback on the new signup onboarding wizard for first-time creators.",
+    "ownerId": "u-3",
+    "author": {
+      "id": "u-3",
+      "name": "Jessica Alba",
+      "email": "jessica@example.com",
+      "avatar": "AM",
+      "role": "Design Lead"
+    },
+    "originalFilename": "recording-3.webm",
+    "storageKey": "sample-sample-3.webm",
+    "fileSize": 44400000,
+    "mimeType": "video/webm",
+    "durationSec": 185,
+    "hue": 230,
+    "createdAt": "2026-10-23T06:01:31.477Z",
+    "updatedAt": "2026-10-23T06:01:31.477Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "public",
+    "views": 520,
+    "favorite": false,
+    "shared": true,
+    "isSample": true,
+    "category": "Design Reviews",
+    "tags": [
+      "Design",
+      "UX",
+      "Onboarding",
+      "Critique"
+    ],
+    "chapters": [
+      {
+        "time": 0,
+        "title": "Introduction & Current Flow"
+      },
+      {
+        "time": 60,
+        "title": "Friction Points Identified"
+      },
+      {
+        "time": 130,
+        "title": "Proposed Solutions"
+      }
+    ],
+    "transcript": [
+      {
+        "time": 0,
+        "text": "Hey team, reviewing the new 3-step onboarding flow before we push to production."
+      },
+      {
+        "time": 45,
+        "text": "The permission prompt for microphone access feels a bit sudden without prior context."
+      },
+      {
+        "time": 95,
+        "text": "I recommend adding an educational primer card explaining why we need camera permissions."
+      }
+    ],
+    "comments": []
+  },
+  {
+    "id": "sample-4",
+    "title": "Design review — settings page & permissions",
+    "description": "Walkthrough of the settings page layout changes and RBAC permissions matrix design.",
+    "ownerId": "u-1",
+    "author": {
+      "id": "u-1",
+      "name": "Alex Morgan",
+      "email": "alex@example.com",
+      "avatar": "AM",
+      "role": "Product Lead"
+    },
+    "originalFilename": "recording-4.webm",
+    "storageKey": "sample-sample-4.webm",
+    "fileSize": 102720000,
+    "mimeType": "video/webm",
+    "durationSec": 428,
+    "hue": 200,
+    "createdAt": "2026-10-20T06:01:31.477Z",
+    "updatedAt": "2026-10-20T06:01:31.477Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "private",
+    "views": 890,
+    "favorite": true,
+    "shared": false,
+    "isSample": true,
+    "category": "Design Reviews",
+    "tags": [
+      "Settings",
+      "RBAC",
+      "Design"
+    ],
+    "chapters": [
+      {
+        "time": 0,
+        "title": "Settings Architecture"
+      },
+      {
+        "time": 120,
+        "title": "Permission Matrices"
+      },
+      {
+        "time": 280,
+        "title": "Security & Audit Controls"
+      }
+    ],
+    "transcript": [
+      {
+        "time": 0,
+        "text": "Walking through the newly designed settings tabs and role-based permissions table."
+      },
+      {
+        "time": 80,
+        "text": "Each role now clearly defines its capabilities across recording, collaboration and moderation."
+      }
+    ],
+    "comments": []
+  },
+  {
+    "id": "sample-5",
+    "title": "Weekly company-wide update: milestones & metrics",
+    "description": "All-hands async weekly recap on subscriber growth, platform uptime, and top community videos.",
+    "ownerId": "u-4",
+    "author": {
+      "id": "u-4",
+      "name": "Sophia Reynolds",
+      "email": "sophia@example.com",
+      "avatar": "AM",
+      "role": "Executive"
+    },
+    "originalFilename": "recording-5.webm",
+    "storageKey": "sample-sample-5.webm",
+    "fileSize": 57840000,
+    "mimeType": "video/webm",
+    "durationSec": 241,
+    "hue": 320,
+    "createdAt": "2026-10-14T06:01:31.477Z",
+    "updatedAt": "2026-10-14T06:01:31.477Z",
+    "status": "Published",
+    "moderationStatus": "Approved",
+    "visibility": "public",
+    "views": 3100,
+    "favorite": false,
+    "shared": false,
+    "isSample": true,
+    "category": "Company Updates",
+    "tags": [
+      "All-Hands",
+      "Company",
+      "Metrics",
+      "Weekly"
+    ],
+    "chapters": [
+      {
+        "time": 0,
+        "title": "Key Milestones This Week"
+      },
+      {
+        "time": 90,
+        "title": "Platform Reliability & Scale"
+      },
+      {
+        "time": 180,
+        "title": "Shoutouts & Celebrations"
+      }
+    ],
+    "transcript": [
+      {
+        "time": 0,
+        "text": "Happy Friday everyone! Here is our weekly digest on platform milestones and engagement."
+      },
+      {
+        "time": 70,
+        "text": "We crossed 100,000 recorded video minutes this week with zero dropped frames reported."
+      },
+      {
+        "time": 160,
+        "text": "Big shoutout to the engineering team for launching the new high-performance audio engine!"
+      }
+    ],
+    "comments": [
+      {
+        "id": "c-4",
+        "author": "Alex Morgan",
+        "avatar": "AM",
+        "text": "Awesome metrics! Kudos to the team.",
+        "createdAt": "2 days ago",
+        "timestamp": 120
+      }
+    ]
+  }
+]
