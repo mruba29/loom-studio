@@ -12,10 +12,10 @@ const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
 export const KNOWN_USERS: Record<string, VideoAuthor> = {
   "u-1": {
     id: "u-1",
-    name: "Alex Morgan",
+    name: "Ruba",
     email: "alex@example.com",
     role: "admin",
-    avatar: "AM",
+    avatar: "RU",
   },
   "u-2": {
     id: "u-2",

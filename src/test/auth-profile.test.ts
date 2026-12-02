@@ -162,4 +162,60 @@ describe("User Registration, Authentication & Profile Management", () => {
       }
     }
   });
+
+  it("displays Ruba for the default admin persona consistently across login, session restore, and logout/re-login", async () => {
+    const demoRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin" }),
+      }),
+    );
+    expect(demoRes.status).toBe(200);
+    const demoData = (await demoRes.json()) as { success: boolean };
+    expect(demoData.success).toBe(true);
+
+    const cookie = (demoRes.headers.get("set-cookie") || "").split(";")[0] || "";
+    const meRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/me", {
+        method: "GET",
+        headers: { Cookie: cookie },
+      }),
+    );
+    expect(meRes.status).toBe(200);
+    const meData = (await meRes.json()) as {
+      authenticated: boolean;
+      user: { id: string; name: string; email: string };
+    };
+    expect(meData.authenticated).toBe(true);
+    expect(meData.user.id).toBe("u-1");
+    expect(meData.user.name).toBe("Ruba");
+    expect(meData.user.email).toBe("alex@example.com");
+
+    const logoutRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/logout", {
+        method: "POST",
+        headers: { Cookie: cookie },
+      }),
+    );
+    expect(logoutRes.status).toBe(200);
+
+    const reloginRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin" }),
+      }),
+    );
+    expect(reloginRes.status).toBe(200);
+    const reloginCookie = (reloginRes.headers.get("set-cookie") || "").split(";")[0] || "";
+    const meAfterRes = await handleApiRequest(
+      new Request("http://localhost/api/auth/me", {
+        method: "GET",
+        headers: { Cookie: reloginCookie },
+      }),
+    );
+    const meAfterData = (await meAfterRes.json()) as { user: { name: string } };
+    expect(meAfterData.user.name).toBe("Ruba");
+  });
 });

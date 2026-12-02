@@ -39,7 +39,7 @@ function SettingsPage() {
   >("profile");
 
   // Profile Form State
-  const [name, setName] = useState(user?.name ?? "Alex Morgan");
+  const [name, setName] = useState(user?.name ?? "Ruba");
   const [email, setEmail] = useState(user?.email ?? "alex@example.com");
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [organization, setOrganization] = useState(user?.organization ?? "Loom Studio Workspace");

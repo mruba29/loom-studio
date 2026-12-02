@@ -194,7 +194,7 @@ function DashboardPage() {
               </span>
             </div>
             <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
-              Welcome back, {user?.name.split(" ")[0] ?? "Creator"}!
+              Welcome back, {user?.name.split(" ")[0] ?? "Ruba"}!
             </h1>
             <p className="text-primary-foreground/80 text-sm sm:text-base leading-relaxed">
               Capture high-fidelity screen and camera recordings, upload local videos to CMS

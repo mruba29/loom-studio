@@ -129,7 +129,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
 
   const [user, setUser] = useState<UserProfile | null>({
     id: "u-1",
-    name: "Alex Morgan",
+    name: "Ruba",
     email: "alex@example.com",
     role: "admin",
     phone: "",
@@ -256,7 +256,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
                 ]);
                 refreshVideos(); // background refresh stats
                 addAuditLog({
-                  actor: user?.name || "Alex Morgan",
+                  actor: user?.name || "Ruba",
                   actorEmail: user?.email || "alex@example.com",
                   action: "video.uploaded",
                   target: `Video: ${uploadedVideo.title} (${uploadedVideo.id})`,
@@ -363,7 +363,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
       if (res.ok) {
         refreshVideos();
         addAuditLog({
-          actor: user?.name || "Alex Morgan",
+          actor: user?.name || "Ruba",
           actorEmail: user?.email || "alex@example.com",
           action: "video.deleted",
           target: `Video ID: ${id}`,

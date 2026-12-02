@@ -20,14 +20,14 @@ export type Video = {
   channelIds?: string[] | undefined;
   groupIds?: string[] | undefined;
   author?:
-    | {
-        id: string;
-        name: string;
-        email: string;
-        avatar?: string | undefined;
-        role?: string | undefined;
-      }
-    | undefined;
+  | {
+    id: string;
+    name: string;
+    email: string;
+    avatar?: string | undefined;
+    role?: string | undefined;
+  }
+  | undefined;
   ownerId?: string | undefined;
   originalFilename?: string | undefined;
   storageKey?: string | undefined;
@@ -36,49 +36,49 @@ export type Video = {
   playbackUrl?: string | undefined;
   moderationStatus?: ("Pending" | "Approved" | "Rejected" | "Escalated") | undefined;
   status?:
-    | "Draft"
-    | "Uploading"
-    | "Processing"
-    | "Needs Review"
-    | "Published"
-    | "Rejected"
-    | "Failed"
-    | "ready"
-    | "processing"
-    | "flagged"
-    | "failed"
-    | undefined;
+  | "Draft"
+  | "Uploading"
+  | "Processing"
+  | "Needs Review"
+  | "Published"
+  | "Rejected"
+  | "Failed"
+  | "ready"
+  | "processing"
+  | "flagged"
+  | "failed"
+  | undefined;
   chapters?: { time: number; title: string }[] | undefined;
   transcript?: { time: number; text: string }[] | undefined;
   transcriptionStatus?:
-    "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
+  "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
   transcriptionLanguage?: string | undefined;
   transcriptionError?: string | undefined;
   transcriptionProvider?: string | undefined;
   transcriptionNoSpeech?: boolean | undefined;
   transcriptionUpdatedAt?: string | undefined;
   transcriptionStatus?:
-    | "Not Started"
-    | "Queued"
-    | "Processing"
-    | "Completed"
-    | "Failed"
-    | undefined;
+  | "Not Started"
+  | "Queued"
+  | "Processing"
+  | "Completed"
+  | "Failed"
+  | undefined;
   transcriptionLanguage?: string | undefined;
   transcriptionError?: string | undefined;
   transcriptionProvider?: string | undefined;
   transcriptionNoSpeech?: boolean | undefined;
   transcriptionUpdatedAt?: string | undefined;
   comments?:
-    | {
-        id: string;
-        author: string;
-        avatar?: string | undefined;
-        text: string;
-        createdAt: string;
-        timestamp?: number | undefined;
-      }[]
-    | undefined;
+  | {
+    id: string;
+    author: string;
+    avatar?: string | undefined;
+    text: string;
+    createdAt: string;
+    timestamp?: number | undefined;
+  }[]
+  | undefined;
 };
 
 export type UserRole = "admin" | "creator" | "moderator" | "viewer";
@@ -139,11 +139,11 @@ export type ProcessingJob = {
   videoId: string;
   videoTitle: string;
   stage:
-    | "Ingesting"
-    | "Transcoding 1080p"
-    | "Transcoding 720p"
-    | "Whisper Transcription"
-    | "AI Moderation Scan";
+  | "Ingesting"
+  | "Transcoding 1080p"
+  | "Transcoding 720p"
+  | "Whisper Transcription"
+  | "AI Moderation Scan";
   type: "transcode" | "whisper_stt" | "thumbnail" | "moderation_ai";
   status: "queued" | "processing" | "completed" | "failed";
   progress: number;
@@ -534,7 +534,7 @@ export const SAMPLE_MODERATION_REPORTS: ModerationReport[] = [
 export const SAMPLE_USERS: UserManagementItem[] = [
   {
     id: "u-1",
-    name: "Alex Morgan",
+    name: "Ruba",
     email: "alex@example.com",
     role: "admin",
     status: "active",
@@ -850,11 +850,11 @@ export function filterAndSort(videos: Video[], query: string, sort: SortKey) {
   const q = query.trim().toLowerCase();
   const list = q
     ? videos.filter(
-        (v) =>
-          v.title.toLowerCase().includes(q) ||
-          (v.description && v.description.toLowerCase().includes(q)) ||
-          (v.tags && v.tags.some((t) => t.toLowerCase().includes(q))),
-      )
+      (v) =>
+        v.title.toLowerCase().includes(q) ||
+        (v.description && v.description.toLowerCase().includes(q)) ||
+        (v.tags && v.tags.some((t) => t.toLowerCase().includes(q))),
+    )
     : [...videos];
   list.sort((a, b) => {
     if (sort === "newest") return b.createdAt.localeCompare(a.createdAt);

@@ -50,9 +50,9 @@ function seedFromSampleVideos(): VideoRecord[] {
       ownerId: v.author?.id || "u-1",
       author: {
         id: v.author?.id || "u-1",
-        name: v.author?.name || "Alex Morgan",
+        name: v.author?.name || "Ruba",
         email: v.author?.email || "alex@example.com",
-        avatar: v.author?.avatar || "AM",
+        avatar: v.author?.avatar || "RU",
         role: v.author?.role || "creator",
       },
       originalFilename: `recording-${i + 1}.webm`,
@@ -77,7 +77,7 @@ function seedFromSampleVideos(): VideoRecord[] {
       transcript: v.transcript || [],
       transcriptionStatus: v.transcript && v.transcript.length > 0 ? "Completed" : "Not Started",
       transcriptionLanguage: "en",
-      transcriptionStatus: (v.transcript && v.transcript.length > 0) ? "Completed" : "Not Started",
+      transcriptionStatus: v.transcript && v.transcript.length > 0 ? "Completed" : "Not Started",
       transcriptionLanguage: "en",
       comments: v.comments || [],
     };

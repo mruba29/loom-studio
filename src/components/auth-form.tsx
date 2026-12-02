@@ -150,11 +150,11 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => handleDemoLogin("admin", "admin@loomstudio.io", "Alex Morgan")}
+                onClick={() => handleDemoLogin("admin", "admin@loomstudio.io", "Ruba")}
                 className="flex flex-col items-center justify-center rounded-xl border bg-card p-2 text-xs font-semibold shadow-xs hover:border-primary hover:text-primary transition"
               >
                 <Shield className="h-4 w-4 mb-1 text-purple-600" />
-                <span>Admin</span>
+                <span>Ruba (Admin)</span>
               </button>
               <button
                 type="button"
@@ -217,7 +217,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                   <input
                     className="input-field"
                     required
-                    placeholder="e.g. Alex Morgan"
+                    placeholder="e.g. Ruba"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
