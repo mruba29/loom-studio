@@ -1,4 +1,13 @@
+import crypto from "node:crypto";
 import type { VideoAuthor, VideoRecord } from "./types";
+import { findUserById, toSafeUser, type SafeUserProfile } from "./users";
+
+const SESSION_COOKIE_NAME = "loom_session";
+const SESSION_SECRET =
+  process.env["SESSION_SECRET"] ||
+  process.env["PLAYBACK_SIGNING_SECRET"] ||
+  "loom-studio-session-secret-2026";
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 days
 
 export const KNOWN_USERS: Record<string, VideoAuthor> = {
   "u-1": {
@@ -31,12 +40,152 @@ export const KNOWN_USERS: Record<string, VideoAuthor> = {
   },
 };
 
+export type SessionPayload = {
+  userId: string;
+  role: string;
+  exp: number;
+};
+
+function signPayload(payloadB64: string): string {
+  return crypto.createHmac("sha256", SESSION_SECRET).update(payloadB64).digest("hex");
+}
+
+export function createSessionToken(userId: string, role: string): string {
+  const payload: SessionPayload = {
+    userId,
+    role,
+    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = signPayload(payloadB64);
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifySessionToken(token: string): SessionPayload | null {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const payloadB64 = parts[0];
+  const sig = parts[1];
+  if (!payloadB64 || !sig) return null;
+
+  try {
+    const expectedSig = signPayload(payloadB64);
+    const sigBuf = Buffer.from(sig, "utf-8");
+    const expBuf = Buffer.from(expectedSig, "utf-8");
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const decoded = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf-8"),
+    ) as SessionPayload;
+    if (!decoded.userId || !decoded.exp || Math.floor(Date.now() / 1000) > decoded.exp) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(cookieHeader: string | null): Record<string, string> {
+  if (!cookieHeader) return {};
+  const result: Record<string, string> = {};
+  for (const part of cookieHeader.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) result[key] = decodeURIComponent(val);
+  }
+  return result;
+}
+
+export function createSessionCookieHeader(userId: string, role: string, request?: Request): string {
+  const token = createSessionToken(userId, role);
+  const isHttps = request ? new URL(request.url).protocol === "https:" : false;
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${SESSION_MAX_AGE_SEC}`,
+    ...(isHttps ? ["Secure"] : []),
+  ];
+  return attrs.join("; ");
+}
+
+export function clearSessionCookieHeader(request?: Request): string {
+  const isHttps = request ? new URL(request.url).protocol === "https:" : false;
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0",
+    ...(isHttps ? ["Secure"] : []),
+  ];
+  return attrs.join("; ");
+}
+
+export function getSessionFromRequest(request: Request): SessionPayload | null {
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const rawToken = cookies[SESSION_COOKIE_NAME];
+  if (!rawToken) return null;
+  return verifySessionToken(rawToken);
+}
+
 /**
- * Extract authenticated user from Authorization header or custom headers.
- * Never blindly trusts arbitrary client-provided role or ownership without server validation.
+ * Resolves the currently logged-in user profile from HttpOnly session cookie.
+ */
+export function getSessionUserProfile(request: Request): SafeUserProfile | null {
+  const session = getSessionFromRequest(request);
+  if (!session) return null;
+
+  const dbUser = findUserById(session.userId);
+  if (dbUser) {
+    return toSafeUser(dbUser);
+  }
+
+  const demoUser = KNOWN_USERS[session.userId];
+  if (demoUser) {
+    return {
+      id: demoUser.id,
+      name: demoUser.name,
+      email: demoUser.email,
+      phone: "",
+      organization: "Loom Studio Workspace",
+      designation: demoUser.role === "admin" ? "Platform Administrator" : "Team Member",
+      role: (session.role as SafeUserProfile["role"]) || "creator",
+      title: demoUser.role === "admin" ? "Platform Administrator" : "Team Member",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Extract authenticated user from HttpOnly session cookie, Authorization header, or custom headers.
  */
 export function getAuthenticatedUser(request: Request): VideoAuthor {
-  // Check Authorization header (e.g. "Bearer u-1" or "Bearer admin")
+  const session = getSessionFromRequest(request);
+  if (session) {
+    const dbUser = findUserById(session.userId);
+    if (dbUser) {
+      return {
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
+        avatar: dbUser.name.slice(0, 2).toUpperCase(),
+      };
+    }
+    const known = KNOWN_USERS[session.userId];
+    if (known) return known;
+  }
+
+  // Check Authorization header (e.g. "Bearer u-1") or x-user-id
   const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
   const userIdHeader = request.headers.get("x-user-id");
 
@@ -47,7 +196,17 @@ export function getAuthenticatedUser(request: Request): VideoAuthor {
     userId = userIdHeader.trim();
   }
 
-  // Look up recognized user, or provide safe sanitized creator context
+  const dbUser = findUserById(userId);
+  if (dbUser) {
+    return {
+      id: dbUser.id,
+      name: dbUser.name,
+      email: dbUser.email,
+      role: dbUser.role,
+      avatar: dbUser.name.slice(0, 2).toUpperCase(),
+    };
+  }
+
   const foundUser = KNOWN_USERS[userId];
   if (foundUser) {
     return foundUser;
@@ -82,9 +241,6 @@ export function canDeleteVideo(user: VideoAuthor, video: VideoRecord): boolean {
 
 /**
  * Validate if a user can view or play a video.
- * Public/Unlisted: viewable by all.
- * Private: viewable only by owner or admin.
- * Rejected: viewable only by owner, moderator, or admin.
  */
 export function canViewVideo(user: VideoAuthor | null, video: VideoRecord): boolean {
   if (video.status === "Rejected") {
@@ -97,5 +253,5 @@ export function canViewVideo(user: VideoAuthor | null, video: VideoRecord): bool
     return user.role === "admin" || video.ownerId === user.id;
   }
 
-  return true; // public or unlisted
+  return true;
 }

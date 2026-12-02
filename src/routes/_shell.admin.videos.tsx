@@ -1,11 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Clapperboard,
   Search,
   Trash2,
   Eye,
-  Sliders,
   Play,
   CheckSquare,
   Square,
@@ -15,10 +14,11 @@ import {
   AlertCircle,
   CheckCircle,
   Loader2,
-  Clock,
   Filter,
   X,
   Save,
+  Upload,
+  FileVideo,
 } from "lucide-react";
 import { useVideos } from "@/lib/video-store";
 import { formatDuration, formatDate, type Video } from "@/lib/videos";
@@ -30,7 +30,8 @@ export const Route = createFileRoute("/_shell/admin/videos")({
       { title: "Video Management — Loom Studio CMS" },
       {
         name: "description",
-        content: "Search, filter, edit metadata, and manage video recordings across your organization.",
+        content:
+          "Search, filter, edit metadata, and manage video recordings across your organization.",
       },
     ],
   }),
@@ -89,17 +90,37 @@ export function StatusBadge({ status }: { status?: string | undefined }) {
 }
 
 function VideoManagementPage() {
-  const { videos, remove, updateVideo, user, loading, error } = useVideos();
+  const { videos, remove, updateVideo, uploadVideoFile, user, loading, error } = useVideos();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [visibilityFilter, setVisibilityFilter] = useState("all");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
+
+  // Upload Video Modal state (file picker + drag-and-drop)
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadDesc, setUploadDesc] = useState("");
+  const [uploadCategory, setUploadCategory] = useState("Product Walkthroughs");
+  const [uploadVisibility, setUploadVisibility] = useState<"public" | "unlisted" | "private">(
+    "public",
+  );
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Edit Video Modal state
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [editCategory, setEditCategory] = useState("Product Walkthroughs");
+  const [editTags, setEditTags] = useState("");
+  const [editVisibility, setEditVisibility] = useState<"public" | "unlisted" | "private">("public");
   const [editStatus, setEditStatus] = useState<string>("Published");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editSuccessMsg, setEditSuccessMsg] = useState<string | null>(null);
@@ -108,6 +129,70 @@ function VideoManagementPage() {
   const [deleteModalVideo, setDeleteModalVideo] = useState<Video | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const applyUploadFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("video/") && !/\.(mp4|webm|mov|mkv|ogg)$/i.test(file.name)) {
+      setUploadError("Invalid file format. Please upload MP4, WebM, MOV, MKV, or OGG.");
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > 500 * 1024 * 1024) {
+      setUploadError("File exceeds 500 MB upload limit.");
+      setSelectedFile(null);
+      return;
+    }
+    setUploadError(null);
+    setSelectedFile(file);
+    if (!uploadTitle.trim()) {
+      setUploadTitle(file.name.replace(/\.[^/.]+$/, ""));
+    }
+  };
+
+  const handleUploadSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!selectedFile) {
+      setUploadError("Please select or drop a video file to upload.");
+      return;
+    }
+    if (!uploadTitle.trim()) {
+      setUploadError("Video title is required.");
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+    setUploadError(null);
+    setUploadSuccess(false);
+
+    try {
+      await uploadVideoFile(
+        selectedFile,
+        {
+          title: uploadTitle.trim(),
+          description: uploadDesc.trim(),
+          category: uploadCategory,
+          visibility: uploadVisibility,
+          status: "Published",
+          filename: selectedFile.name,
+        },
+        (pct) => setUploadProgress(pct),
+      );
+      setUploadSuccess(true);
+      setTimeout(() => {
+        setUploading(false);
+        setUploadProgress(0);
+        setSelectedFile(null);
+        setUploadTitle("");
+        setUploadDesc("");
+        setUploadSuccess(false);
+        setUploadModalOpen(false);
+      }, 800);
+    } catch (err) {
+      setUploading(false);
+      setUploadError(err instanceof Error ? err.message : "Upload failed. Please retry.");
+    }
+  };
 
   const filtered = videos.filter((v) => {
     const matchesSearch =
@@ -141,15 +226,20 @@ function VideoManagementPage() {
   };
 
   const openEditModal = (v: Video) => {
-    // Check authorization: must be owner or admin
     const canEdit = user?.role === "admin" || v.ownerId === user?.id || v.author?.id === user?.id;
     if (!canEdit) {
-      alert("Unauthorized: You can only edit videos you own or with administrator permissions.");
+      setPageNotice(
+        "Unauthorized: You can only edit videos you own or with administrator permissions.",
+      );
       return;
     }
+    setPageNotice(null);
     setEditingVideo(v);
     setEditTitle(v.title);
     setEditDesc(v.description || "");
+    setEditCategory(v.category || "Product Walkthroughs");
+    setEditTags((v.tags || []).join(", "));
+    setEditVisibility(v.visibility || "public");
     setEditStatus(v.status || "Published");
     setEditSuccessMsg(null);
   };
@@ -161,9 +251,18 @@ function VideoManagementPage() {
     setEditSuccessMsg(null);
 
     try {
+      const parsedTags = editTags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+
       await updateVideo(editingVideo.id, {
         title: editTitle.trim() || editingVideo.title,
         description: editDesc.trim(),
+        category: editCategory,
+        tags: parsedTags,
+        visibility: editVisibility,
+        shared: editVisibility !== "private",
         status: editStatus as Video["status"],
       });
       setEditSuccessMsg("Video metadata updated successfully!");
@@ -175,17 +274,17 @@ function VideoManagementPage() {
     } catch (err) {
       console.error(err);
       setSavingEdit(false);
-      alert("Failed to update video metadata.");
+      setPageNotice("Failed to update video metadata.");
     }
   };
 
   const requestDelete = (v: Video) => {
-    // Check authorization
     const canDel = user?.role === "admin" || v.ownerId === user?.id || v.author?.id === user?.id;
     if (!canDel) {
-      alert("Unauthorized: You do not have permission to delete this video.");
+      setPageNotice("Unauthorized: You do not have permission to delete this video.");
       return;
     }
+    setPageNotice(null);
     setDeleteModalVideo(v);
     setAuthError(null);
   };
@@ -236,6 +335,17 @@ function VideoManagementPage() {
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => {
+              setUploadError(null);
+              setUploadSuccess(false);
+              setUploadModalOpen(true);
+            }}
+            className="btn btn-primary text-xs font-bold shadow-glow"
+          >
+            <Upload className="h-4 w-4" /> Upload Video
+          </button>
+          <button
             onClick={() => setViewMode("table")}
             className={`btn p-2 text-xs rounded-xl ${
               viewMode === "table" ? "bg-card shadow-xs border font-bold" : "btn-ghost"
@@ -256,6 +366,22 @@ function VideoManagementPage() {
         </div>
       </div>
 
+      {pageNotice && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {pageNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPageNotice(null)}
+            className="underline text-[11px]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* KPI Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
@@ -267,7 +393,8 @@ function VideoManagementPage() {
           <p className="text-2xl font-black text-emerald-600">
             {
               videos.filter(
-                (v) => (v.status || "Published").toLowerCase() === "published" || v.status === "ready"
+                (v) =>
+                  (v.status || "Published").toLowerCase() === "published" || v.status === "ready",
               ).length
             }
           </p>
@@ -277,7 +404,7 @@ function VideoManagementPage() {
           <p className="text-2xl font-black text-amber-600">
             {
               videos.filter(
-                (v) => (v.status || "").toLowerCase() === "needs review" || v.status === "flagged"
+                (v) => (v.status || "").toLowerCase() === "needs review" || v.status === "flagged",
               ).length
             }
           </p>
@@ -425,7 +552,10 @@ function VideoManagementPage() {
             <thead className="border-b bg-muted/40 font-semibold text-muted-foreground">
               <tr>
                 <th className="p-3.5 w-10">
-                  <button onClick={selectAll} className="text-muted-foreground hover:text-foreground">
+                  <button
+                    onClick={selectAll}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
                     {selectedIds.length === filtered.length && filtered.length > 0 ? (
                       <CheckSquare className="h-4 w-4 text-primary" />
                     ) : (
@@ -529,7 +659,10 @@ function VideoManagementPage() {
       {/* Edit Video Details Modal */}
       {editingVideo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-overlay backdrop-blur-xs" onClick={() => setEditingVideo(null)} />
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
+            onClick={() => setEditingVideo(null)}
+          />
           <div className="relative w-full max-w-lg rounded-3xl border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="text-base font-bold text-foreground">Edit Video Details</h3>
@@ -555,7 +688,53 @@ function VideoManagementPage() {
                 <textarea
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
-                  className="input-field h-24 resize-none"
+                  className="input-field h-20 resize-none"
+                  disabled={savingEdit}
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>Category</span>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="input-field text-xs py-1.5"
+                    disabled={savingEdit}
+                  >
+                    <option>Product Walkthroughs</option>
+                    <option>Engineering & Code</option>
+                    <option>Design Reviews</option>
+                    <option>Bug Reports</option>
+                    <option>Company Updates</option>
+                    <option>General</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>Visibility</span>
+                  <select
+                    value={editVisibility}
+                    onChange={(e) =>
+                      setEditVisibility(e.target.value as "public" | "unlisted" | "private")
+                    }
+                    className="input-field text-xs py-1.5"
+                    disabled={savingEdit}
+                  >
+                    <option value="public">Public</option>
+                    <option value="unlisted">Unlisted</option>
+                    <option value="private">Private</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>Tags (comma-separated)</span>
+                <input
+                  value={editTags}
+                  onChange={(e) => setEditTags(e.target.value)}
+                  placeholder="Demo, Walkthrough, Q3"
+                  className="input-field text-xs"
                   disabled={savingEdit}
                 />
               </label>
@@ -614,10 +793,211 @@ function VideoManagementPage() {
         </div>
       )}
 
+      {/* Upload Video Modal (File Picker + Drag-and-Drop + Progress + Retry) */}
+      {uploadModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
+            onClick={() => !uploading && setUploadModalOpen(false)}
+          />
+          <div className="relative w-full max-w-lg rounded-3xl border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b">
+              <div>
+                <h3 className="text-base font-bold text-foreground">Upload Video to CMS</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Drag and drop a video file or browse from your computer.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setUploadModalOpen(false)}
+                className="btn btn-ghost p-1"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*"
+                onChange={(e) => applyUploadFile(e.target.files?.[0])}
+                className="hidden"
+                disabled={uploading}
+              />
+
+              <div
+                onClick={() => !uploading && fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!uploading) setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  if (!uploading) applyUploadFile(e.dataTransfer.files?.[0]);
+                }}
+                className={`rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition ${
+                  isDragging
+                    ? "border-primary bg-primary/10 scale-[1.01]"
+                    : selectedFile
+                      ? "border-primary bg-primary/5"
+                      : "border-muted-foreground/30 bg-muted/20 hover:border-primary/60"
+                }`}
+              >
+                {selectedFile ? (
+                  <div className="space-y-1">
+                    <FileVideo className="mx-auto h-8 w-8 text-primary" />
+                    <p className="text-xs font-bold text-foreground truncate max-w-xs mx-auto">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB •{" "}
+                      {selectedFile.type || "video"}
+                    </p>
+                    <p className="text-[10px] text-primary font-semibold underline pt-1">
+                      Click or drop another file to replace
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
+                    <p className="text-xs font-semibold text-foreground">
+                      Drag & drop video here, or click to browse
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      MP4, WebM, MOV, MKV, OGG (max 500 MB)
+                    </p>
+                  </>
+                )}
+              </div>
+
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>Title *</span>
+                <input
+                  required
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  placeholder="e.g. Product Release Walkthrough"
+                  className="input-field text-xs"
+                  disabled={uploading}
+                />
+              </label>
+
+              <label className="block space-y-1 text-xs font-semibold">
+                <span>Description</span>
+                <textarea
+                  value={uploadDesc}
+                  onChange={(e) => setUploadDesc(e.target.value)}
+                  placeholder="Optional summary…"
+                  className="input-field h-16 resize-none text-xs"
+                  disabled={uploading}
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>Category</span>
+                  <select
+                    value={uploadCategory}
+                    onChange={(e) => setUploadCategory(e.target.value)}
+                    className="input-field text-xs py-1.5"
+                    disabled={uploading}
+                  >
+                    <option>Product Walkthroughs</option>
+                    <option>Engineering & Code</option>
+                    <option>Design Reviews</option>
+                    <option>Bug Reports</option>
+                    <option>Company Updates</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>Visibility</span>
+                  <select
+                    value={uploadVisibility}
+                    onChange={(e) =>
+                      setUploadVisibility(e.target.value as "public" | "unlisted" | "private")
+                    }
+                    className="input-field text-xs py-1.5"
+                    disabled={uploading}
+                  >
+                    <option value="public">Public</option>
+                    <option value="unlisted">Unlisted</option>
+                    <option value="private">Private</option>
+                  </select>
+                </label>
+              </div>
+
+              {uploading && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> Uploading…
+                    </span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full bg-primary transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {uploadError && (
+                <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive space-y-1">
+                  <p className="font-bold flex items-center gap-1">
+                    <AlertCircle className="h-4 w-4" /> Upload Failed
+                  </p>
+                  <p>{uploadError}</p>
+                </div>
+              )}
+
+              {uploadSuccess && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 font-semibold flex items-center gap-2">
+                  <CheckCircle className="h-4 w-4 text-emerald-600" />
+                  <span>Video uploaded and saved to CMS storage!</span>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => setUploadModalOpen(false)}
+                  className="btn btn-outline flex-1 text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploading || !selectedFile || !uploadTitle.trim()}
+                  className="btn btn-primary flex-1 text-xs font-bold"
+                >
+                  {uploading
+                    ? `Uploading (${uploadProgress}%)`
+                    : uploadError
+                      ? "Retry Upload"
+                      : "Upload Video"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Delete Confirmation & Authorization Modal */}
       {deleteModalVideo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-overlay backdrop-blur-xs" onClick={() => !deleting && setDeleteModalVideo(null)} />
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
+            onClick={() => !deleting && setDeleteModalVideo(null)}
+          />
           <div className="relative w-full max-w-md rounded-3xl border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-150 space-y-4">
             <div className="flex items-center gap-3 text-destructive">
               <div className="h-10 w-10 rounded-full bg-destructive/10 grid place-items-center shrink-0">
@@ -625,13 +1005,17 @@ function VideoManagementPage() {
               </div>
               <div>
                 <h3 className="text-base font-bold text-foreground">Confirm Permanent Deletion</h3>
-                <p className="text-xs text-muted-foreground">This action requires authorization and cannot be undone.</p>
+                <p className="text-xs text-muted-foreground">
+                  This action requires authorization and cannot be undone.
+                </p>
               </div>
             </div>
 
             <div className="rounded-2xl border bg-muted/30 p-3 space-y-1 text-xs">
               <p className="font-bold text-foreground truncate">{deleteModalVideo.title}</p>
-              <p className="text-[11px] text-muted-foreground font-mono">ID: {deleteModalVideo.id}</p>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                ID: {deleteModalVideo.id}
+              </p>
               <p className="text-[11px] text-muted-foreground">
                 Author: {deleteModalVideo.author?.name || "Workspace Member"}
               </p>

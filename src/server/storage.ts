@@ -8,7 +8,7 @@ const SIGNING_SECRET =
   process.env["PLAYBACK_SIGNING_SECRET"] || "loom-studio-secure-signing-key-2026";
 export const MAX_VIDEO_FILE_SIZE = parseInt(
   process.env["MAX_VIDEO_FILE_SIZE"] || `${500 * 1024 * 1024}`,
-  10
+  10,
 ); // 500MB default
 
 export const ALLOWED_MIME_TYPES = new Set([
@@ -33,15 +33,15 @@ export function ensureStorageDir(): void {
  */
 export async function saveVideoFile(
   storageKey: string,
-  data: Buffer | Uint8Array | ArrayBuffer
+  data: Buffer | Uint8Array | ArrayBuffer,
 ): Promise<{ storageKey: string; size: number }> {
   ensureStorageDir();
   const filePath = path.join(STORAGE_DIR, storageKey);
   const buffer = Buffer.isBuffer(data)
     ? data
     : data instanceof ArrayBuffer
-    ? Buffer.from(data)
-    : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      ? Buffer.from(data)
+      : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 
   await fs.promises.writeFile(filePath, buffer);
   return {
@@ -51,10 +51,18 @@ export async function saveVideoFile(
 }
 
 /**
+ * Resolve the local filesystem path for a stored video key safely.
+ */
+export function getVideoStoragePath(storageKey: string): string {
+  const safeKey = path.basename(storageKey);
+  return path.join(STORAGE_DIR, safeKey);
+}
+
+/**
  * Check if a video file exists in storage.
  */
 export function videoFileExists(storageKey: string): boolean {
-  const filePath = path.join(STORAGE_DIR, storageKey);
+  const filePath = getVideoStoragePath(storageKey);
   return fs.existsSync(filePath);
 }
 
@@ -103,7 +111,10 @@ export function verifySignedPlaybackToken(videoId: string, token: string | null)
   }
 
   const payload = `${videoId}:${expiresAt}`;
-  const expectedSignature = crypto.createHmac("sha256", SIGNING_SECRET).update(payload).digest("hex");
+  const expectedSignature = crypto
+    .createHmac("sha256", SIGNING_SECRET)
+    .update(payload)
+    .digest("hex");
 
   try {
     return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
@@ -118,7 +129,7 @@ export function verifySignedPlaybackToken(videoId: string, token: string | null)
 export function streamVideoFile(
   storageKey: string,
   mimeType: string,
-  rangeHeader: string | null
+  rangeHeader: string | null,
 ): Response {
   const filePath = path.join(STORAGE_DIR, storageKey);
   if (!fs.existsSync(filePath)) {

@@ -39,6 +39,25 @@ export type UploadVideoOptions = {
   visibility?: "public" | "unlisted" | "private";
   status?: string;
   filename?: string;
+  language?: string;
+};
+
+export type RegisterPayload = {
+  name: string;
+  email: string;
+  phone: string;
+  organization: string;
+  designation: string;
+  password: string;
+  confirmPassword: string;
+  role: UserRole;
+};
+
+export type AuthActionResult = {
+  success: boolean;
+  user?: UserProfile | undefined;
+  error?: string | undefined;
+  sheetsSynced?: boolean | undefined;
 };
 
 export type VideoStore = {
@@ -52,7 +71,7 @@ export type VideoStore = {
   uploadVideoFile: (
     file: File | Blob,
     options: UploadVideoOptions,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
   ) => Promise<Video>;
   updateVideo: (id: string, partial: Partial<Video>) => Promise<Video | void>;
   rename: (id: string, title: string) => Promise<void>;
@@ -60,10 +79,16 @@ export type VideoStore = {
   remove: (id: string) => Promise<boolean>;
   addComment: (videoId: string, text: string, timestamp?: number) => void;
 
-  // Active user & role simulation
+  // Active user, auth session & profile management
   user: UserProfile | null;
+  authLoading: boolean;
   setUser: (u: UserProfile | null) => void;
   setRole: (role: UserRole) => void;
+  registerUser: (payload: RegisterPayload) => Promise<AuthActionResult>;
+  loginUser: (email: string, password: string) => Promise<AuthActionResult>;
+  demoLogin: (role: UserRole, email: string, name: string) => Promise<void>;
+  logoutUser: () => Promise<void>;
+  updateProfile: (partial: Partial<UserProfile>) => Promise<AuthActionResult>;
 
   // Notifications
   notifications: NotificationItem[];
@@ -107,9 +132,13 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
     name: "Alex Morgan",
     email: "alex@example.com",
     role: "admin",
+    phone: "",
+    organization: "Loom Studio Workspace",
+    designation: "Product & Engineering Lead",
     title: "Product & Engineering Lead",
     timezone: "America/Los_Angeles (PST)",
   });
+  const [authLoading, setAuthLoading] = useState(true);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(SAMPLE_NOTIFICATIONS);
   const [moderationReports, setModerationReports] =
@@ -152,6 +181,28 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
     refreshVideos();
   }, [refreshVideos]);
 
+  // Restore authenticated session from HttpOnly cookie on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "include" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { authenticated?: boolean; user?: UserProfile | null };
+        if (active && data.authenticated && data.user) {
+          setUser(data.user);
+        }
+      } catch {
+        // Keep current session fallback if offline
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   /**
    * Upload video file directly to the backend storage with real byte progress tracking.
    */
@@ -159,13 +210,15 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
     async (
       file: File | Blob,
       options: UploadVideoOptions,
-      onProgress?: (percent: number) => void
+      onProgress?: (percent: number) => void,
     ): Promise<Video> => {
       return new Promise<Video>((resolve, reject) => {
         const formData = new FormData();
         const filename =
           options.filename ||
-          (file instanceof File ? file.name : `recording-${Date.now()}.${file.type.includes("mp4") ? "mp4" : "webm"}`);
+          (file instanceof File
+            ? file.name
+            : `recording-${Date.now()}.${file.type.includes("mp4") ? "mp4" : "webm"}`);
 
         formData.append("file", file, filename);
         formData.append("title", options.title.trim());
@@ -174,6 +227,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
         if (options.durationSec) formData.append("durationSec", String(options.durationSec));
         if (options.visibility) formData.append("visibility", options.visibility);
         if (options.status) formData.append("status", options.status);
+        if (options.language) formData.append("language", options.language);
 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/videos/upload", true);
@@ -196,7 +250,10 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
                   ...res.video,
                   playbackUrl: res.playbackUrl,
                 };
-                setVideos((prev) => [uploadedVideo, ...prev.filter((v) => v.id !== uploadedVideo.id)]);
+                setVideos((prev) => [
+                  uploadedVideo,
+                  ...prev.filter((v) => v.id !== uploadedVideo.id),
+                ]);
                 refreshVideos(); // background refresh stats
                 addAuditLog({
                   actor: user?.name || "Alex Morgan",
@@ -227,13 +284,17 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
         };
 
         xhr.onerror = () => {
-          reject(new Error("Network connection error during upload. Please check your network and retry."));
+          reject(
+            new Error(
+              "Network connection error during upload. Please check your network and retry.",
+            ),
+          );
         };
 
         xhr.send(formData);
       });
     },
-    [user, refreshVideos]
+    [user, refreshVideos],
   );
 
   const addVideo = async (v: Video) => {
@@ -250,7 +311,9 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (data.video) {
-          setVideos((vs) => vs.map((item) => (item.id === v.id ? { ...item, ...data.video } : item)));
+          setVideos((vs) =>
+            vs.map((item) => (item.id === v.id ? { ...item, ...data.video } : item)),
+          );
         }
         refreshVideos();
       }
@@ -365,7 +428,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
   const updateModerationStatus = (
     id: string,
     status: ModerationReport["status"],
-    notes?: string
+    notes?: string,
   ) => {
     setModerationReports((prev) =>
       prev.map((r) => {
@@ -380,7 +443,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
           return updated;
         }
         return r;
-      })
+      }),
     );
     addAuditLog({
       actor: user?.name || "Moderator",
@@ -414,8 +477,8 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
               ...u,
               status: u.status === "active" ? "suspended" : "active",
             }
-          : u
-      )
+          : u,
+      ),
     );
   };
 
@@ -455,7 +518,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
           };
         }
         return j;
-      })
+      }),
     );
   };
 
@@ -468,8 +531,8 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
               status: "failed",
               error: "Cancelled by administrator.",
             }
-          : j
-      )
+          : j,
+      ),
     );
   };
 
@@ -490,9 +553,139 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
               ...p,
               [role]: !p[role],
             }
-          : p
-      )
+          : p,
+      ),
     );
+  };
+
+  const registerUser = async (payload: RegisterPayload): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as AuthActionResult;
+      if (!res.ok || !data.success || !data.user) {
+        return { success: false, error: data.error || "Registration failed." };
+      }
+      setUser(data.user);
+      addAuditLog({
+        actor: data.user.name,
+        actorEmail: data.user.email,
+        action: "user.registered",
+        target: `Account: ${data.user.email}`,
+        ip: "127.0.0.1",
+        severity: "info",
+        details: `Organization: ${data.user.organization || "N/A"} | Designation: ${data.user.designation || "N/A"}`,
+      });
+      return { success: true, user: data.user, sheetsSynced: data.sheetsSynced };
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : "Network error during registration.",
+      };
+    }
+  };
+
+  const loginUser = async (email: string, password: string): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email, password }),
+      });
+      const data = (await res.json()) as AuthActionResult;
+      if (!res.ok || !data.success || !data.user) {
+        return { success: false, error: data.error || "Invalid email or password." };
+      }
+      setUser(data.user);
+      return { success: true, user: data.user };
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : "Network error during login.",
+      };
+    }
+  };
+
+  const demoLogin = async (role: UserRole, email: string, name: string): Promise<void> => {
+    const demoIds: Record<UserRole, string> = {
+      admin: "u-1",
+      creator: "u-2",
+      moderator: "u-3",
+      viewer: "u-4",
+    };
+    const designationMap: Record<UserRole, string> = {
+      admin: "Platform Administrator",
+      creator: "Video Creator",
+      moderator: "Content Moderator",
+      viewer: "Workspace Viewer",
+    };
+    setUser({
+      id: demoIds[role],
+      name,
+      email,
+      role,
+      organization: "Loom Studio Workspace",
+      designation: designationMap[role],
+      title: designationMap[role],
+    });
+    try {
+      await fetch("/api/auth/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ role }),
+      });
+    } catch {
+      // Ignore network error for demo mode
+    }
+  };
+
+  const logoutUser = async (): Promise<void> => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    } catch {
+      // Ignore network error
+    }
+    setUser(null);
+  };
+
+  const updateProfile = async (partial: Partial<UserProfile>): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${user?.id || "u-1"}`,
+        },
+        credentials: "include",
+        body: JSON.stringify(partial),
+      });
+      const data = (await res.json()) as AuthActionResult;
+      if (!res.ok || !data.success || !data.user) {
+        return { success: false, error: data.error || "Failed to update profile." };
+      }
+      setUser((prev) => (prev ? { ...prev, ...data.user } : data.user!));
+      addAuditLog({
+        actor: data.user.name,
+        actorEmail: data.user.email,
+        action: "user.profile_updated",
+        target: `Profile: ${data.user.email}`,
+        ip: "127.0.0.1",
+        severity: "info",
+        details: `Updated profile details${data.sheetsSynced ? " (synced to Google Sheets)" : ""}.`,
+      });
+      return { success: true, user: data.user, sheetsSynced: data.sheetsSynced };
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : "Network error updating profile.",
+      };
+    }
   };
 
   return (
@@ -511,8 +704,14 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
         remove,
         addComment,
         user,
+        authLoading,
         setUser,
         setRole,
+        registerUser,
+        loginUser,
+        demoLogin,
+        logoutUser,
+        updateProfile,
         notifications,
         markNotificationRead,
         clearNotifications,

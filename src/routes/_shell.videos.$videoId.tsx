@@ -22,8 +22,12 @@ import {
   Sparkles,
   Code2,
   Lock,
+  Loader2,
+  RefreshCw,
+  AlertTriangle,
+  Globe,
 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useVideos } from "@/lib/video-store";
 import { formatDate, formatDuration } from "@/lib/videos";
 import { EmptyState } from "@/components/video-card";
@@ -60,6 +64,22 @@ function VideoPlayerPage() {
   const [isMuted, setIsMuted] = useState(false);
   const [transcriptSearch, setTranscriptSearch] = useState("");
   const [newCommentText, setNewCommentText] = useState("");
+  const [transcriptionState, setTranscriptionState] = useState<{
+    status: "Not Started" | "Queued" | "Processing" | "Completed" | "Failed";
+    language: string;
+    error?: string | undefined;
+    provider?: string | undefined;
+    noSpeech: boolean;
+    transcript: { time: number; text: string }[];
+    sttConfigured: boolean | null;
+  }>({
+    status: "Not Started",
+    language: "en",
+    noSpeech: false,
+    transcript: [],
+    sttConfigured: null,
+  });
+  const [isTriggeringTranscription, setIsTriggeringTranscription] = useState(false);
 
   // Emoji Reactions State
   const [reactions, setReactions] = useState<{ [key: string]: number }>({
@@ -73,6 +93,79 @@ function VideoPlayerPage() {
 
   const video = videos.find((v) => v.id === videoId);
   const realVideoRef = useRef<HTMLVideoElement>(null);
+
+  const fetchTranscriptStatus = useCallback(async () => {
+    if (!videoId) return;
+    try {
+      const res = await fetch(`/api/videos/${encodeURIComponent(videoId)}/transcript`, {
+        credentials: "include",
+        headers: user?.id ? { "x-user-id": user.id } : {},
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        transcriptionStatus?: "Not Started" | "Queued" | "Processing" | "Completed" | "Failed";
+        transcriptionLanguage?: string;
+        transcriptionError?: string;
+        transcriptionProvider?: string;
+        transcriptionNoSpeech?: boolean;
+        transcript?: { time: number; text: string }[];
+        sttConfigured?: boolean;
+      };
+      setTranscriptionState({
+        status: data.transcriptionStatus || "Not Started",
+        language: data.transcriptionLanguage || "en",
+        error: data.transcriptionError,
+        provider: data.transcriptionProvider,
+        noSpeech: !!data.transcriptionNoSpeech,
+        transcript: Array.isArray(data.transcript) ? data.transcript : [],
+        sttConfigured: typeof data.sttConfigured === "boolean" ? data.sttConfigured : null,
+      });
+    } catch {
+      // Keep existing cached state if network unavailable
+    }
+  }, [videoId, user?.id]);
+
+  useEffect(() => {
+    void fetchTranscriptStatus();
+  }, [fetchTranscriptStatus]);
+
+  useEffect(() => {
+    if (transcriptionState.status !== "Queued" && transcriptionState.status !== "Processing") {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void fetchTranscriptStatus();
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [transcriptionState.status, fetchTranscriptStatus]);
+
+  const handleStartOrRetryTranscription = async (languageOverride?: string) => {
+    if (!video || video.isSample) return;
+    setIsTriggeringTranscription(true);
+    try {
+      const lang = languageOverride || transcriptionState.language || "en";
+      const res = await fetch(`/api/videos/${encodeURIComponent(video.id)}/transcribe`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(user?.id ? { "x-user-id": user.id } : {}),
+        },
+        body: JSON.stringify({ language: lang }),
+      });
+      if (res.ok) {
+        setTranscriptionState((prev) => ({
+          ...prev,
+          status: "Queued",
+          language: lang,
+          error: undefined,
+        }));
+      }
+      await fetchTranscriptStatus();
+    } finally {
+      setIsTriggeringTranscription(false);
+    }
+  };
 
   if (!video) {
     return (
@@ -143,7 +236,21 @@ function VideoPlayerPage() {
     setNewCommentText("");
   };
 
-  const filteredTranscript = (video.transcript || []).filter((item) =>
+  const activeTranscript =
+    transcriptionState.transcript.length > 0
+      ? transcriptionState.transcript
+      : video.transcript || [];
+  const effectiveTranscriptionStatus =
+    video.isSample && activeTranscript.length > 0
+      ? "Completed"
+      : transcriptionState.status !== "Not Started"
+        ? transcriptionState.status
+        : video.transcriptionStatus || (activeTranscript.length > 0 ? "Completed" : "Not Started");
+  const canManageTranscription =
+    !video.isSample &&
+    (user?.role === "admin" || user?.role === "moderator" || video.ownerId === user?.id);
+
+  const filteredTranscript = activeTranscript.filter((item) =>
     item.text.toLowerCase().includes(transcriptSearch.toLowerCase()),
   );
 
@@ -201,8 +308,12 @@ function VideoPlayerPage() {
         <div className="lg:col-span-8 space-y-6">
           {/* Custom Video Player Canvas */}
           <div className="relative aspect-video w-full overflow-hidden rounded-3xl border bg-black shadow-2xl flex flex-col justify-between group">
-            {(!video.visibility || video.visibility !== "private" || user?.role === "admin" || video.ownerId === user?.id || video.author?.id === user?.id) ? (
-              (video.blobUrl || video.playbackUrl || (video.storageKey && !video.isSample)) ? (
+            {!video.visibility ||
+            video.visibility !== "private" ||
+            user?.role === "admin" ||
+            video.ownerId === user?.id ||
+            video.author?.id === user?.id ? (
+              video.blobUrl || video.playbackUrl || (video.storageKey && !video.isSample) ? (
                 <video
                   ref={realVideoRef}
                   src={video.blobUrl || video.playbackUrl || `/api/videos/${video.id}/playback`}
@@ -211,7 +322,9 @@ function VideoPlayerPage() {
                   className="h-full w-full object-contain"
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => setIsPlaying(false)}
-                  onTimeUpdate={(e) => setCurrentTimeSec((e.target as HTMLVideoElement).currentTime)}
+                  onTimeUpdate={(e) =>
+                    setCurrentTimeSec((e.target as HTMLVideoElement).currentTime)
+                  }
                 />
               ) : (
                 // Interactive Sample Preview Player with full controls
@@ -322,7 +435,8 @@ function VideoPlayerPage() {
                 <div className="max-w-md space-y-1">
                   <p className="text-lg font-bold text-white">Private Video Restricted</p>
                   <p className="text-xs text-white/70">
-                    This video is set to private. You must be signed in as the owner or an administrator to view and play this recording.
+                    This video is set to private. You must be signed in as the owner or an
+                    administrator to view and play this recording.
                   </p>
                 </div>
               </div>
@@ -362,6 +476,25 @@ function VideoPlayerPage() {
               <p className="text-sm text-muted-foreground leading-relaxed pt-1">
                 {video.description}
               </p>
+            )}
+
+            {/* Category & Tags */}
+            {(video.category || (video.tags && video.tags.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {video.category && (
+                  <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-semibold text-foreground border">
+                    {video.category}
+                  </span>
+                )}
+                {(video.tags || []).map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
             )}
 
             {/* Quick Emoji Reaction Buttons */}
@@ -436,18 +569,126 @@ function VideoPlayerPage() {
             {/* TAB 1: TRANSCRIPT */}
             {activeTab === "transcript" && (
               <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-card">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Speech-to-Text Transcript (Whisper AI)
-                  </span>
-                  <input
-                    type="text"
-                    placeholder="Search in transcript…"
-                    value={transcriptSearch}
-                    onChange={(e) => setTranscriptSearch(e.target.value)}
-                    className="input-field max-w-[220px] py-1 text-xs"
-                  />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Speech-to-Text Transcript
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                        effectiveTranscriptionStatus === "Completed"
+                          ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/30"
+                          : effectiveTranscriptionStatus === "Processing" ||
+                              effectiveTranscriptionStatus === "Queued"
+                            ? "bg-amber-500/10 text-amber-700 border-amber-500/30"
+                            : effectiveTranscriptionStatus === "Failed"
+                              ? "bg-destructive/10 text-destructive border-destructive/30"
+                              : "bg-muted text-muted-foreground border-border"
+                      }`}
+                    >
+                      {(effectiveTranscriptionStatus === "Queued" ||
+                        effectiveTranscriptionStatus === "Processing") && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      {effectiveTranscriptionStatus}
+                    </span>
+                    {transcriptionState.provider && (
+                      <span className="text-[11px] text-muted-foreground">
+                        via {transcriptionState.provider}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManageTranscription && (
+                      <>
+                        <label className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <Globe className="h-3.5 w-3.5" />
+                          <select
+                            aria-label="Transcription language"
+                            value={transcriptionState.language}
+                            onChange={(e) =>
+                              setTranscriptionState((prev) => ({
+                                ...prev,
+                                language: e.target.value,
+                              }))
+                            }
+                            className="input-field py-1 px-2 text-xs"
+                          >
+                            <option value="auto">Auto-detect</option>
+                            <option value="en">English (en)</option>
+                            <option value="es">Spanish (es)</option>
+                            <option value="fr">French (fr)</option>
+                            <option value="de">German (de)</option>
+                            <option value="pt">Portuguese (pt)</option>
+                            <option value="it">Italian (it)</option>
+                            <option value="nl">Dutch (nl)</option>
+                            <option value="hi">Hindi (hi)</option>
+                            <option value="ja">Japanese (ja)</option>
+                            <option value="ko">Korean (ko)</option>
+                            <option value="zh">Chinese (zh)</option>
+                            <option value="ar">Arabic (ar)</option>
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={
+                            isTriggeringTranscription ||
+                            effectiveTranscriptionStatus === "Queued" ||
+                            effectiveTranscriptionStatus === "Processing"
+                          }
+                          onClick={() => void handleStartOrRetryTranscription()}
+                          className="btn btn-outline py-1 px-2.5 text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${isTriggeringTranscription ? "animate-spin" : ""}`}
+                          />
+                          {effectiveTranscriptionStatus === "Failed"
+                            ? "Retry"
+                            : effectiveTranscriptionStatus === "Completed"
+                              ? "Re-transcribe"
+                              : "Transcribe"}
+                        </button>
+                      </>
+                    )}
+                    <input
+                      type="text"
+                      placeholder="Search in transcript…"
+                      value={transcriptSearch}
+                      onChange={(e) => setTranscriptSearch(e.target.value)}
+                      className="input-field max-w-[200px] py-1 text-xs"
+                    />
+                  </div>
                 </div>
+
+                {(effectiveTranscriptionStatus === "Queued" ||
+                  effectiveTranscriptionStatus === "Processing") && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800">
+                    <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                    <span>
+                      {effectiveTranscriptionStatus === "Queued"
+                        ? "Transcription job queued in background…"
+                        : "Extracting audio and converting speech to text…"}
+                    </span>
+                  </div>
+                )}
+
+                {effectiveTranscriptionStatus === "Failed" && (
+                  <div className="flex flex-col gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3.5 text-xs text-destructive">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>
+                        {transcriptionState.sttConfigured === false
+                          ? "Awaiting Speech-to-Text API Configuration"
+                          : "Transcription Failed"}
+                      </span>
+                    </div>
+                    <p className="text-foreground/80">
+                      {transcriptionState.error ||
+                        "Unable to complete speech-to-text transcription."}
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-2 divide-y">
                   {filteredTranscript.length > 0 ? (
@@ -465,9 +706,20 @@ function VideoPlayerPage() {
                         <p className="text-sm text-foreground/90 leading-relaxed">{line.text}</p>
                       </div>
                     ))
-                  ) : (
+                  ) : effectiveTranscriptionStatus === "Completed" &&
+                    transcriptionState.noSpeech ? (
+                    <div className="p-8 text-center text-xs text-muted-foreground">
+                      Audio processed — no audible speech was detected in this video.
+                    </div>
+                  ) : transcriptSearch.trim() ? (
                     <div className="p-8 text-center text-xs text-muted-foreground">
                       No transcript lines match "{transcriptSearch}".
+                    </div>
+                  ) : (
+                    <div className="p-8 text-center text-xs text-muted-foreground">
+                      {effectiveTranscriptionStatus === "Not Started"
+                        ? "Transcription has not started for this video yet."
+                        : "Transcript will appear here once processing completes."}
                     </div>
                   )}
                 </div>

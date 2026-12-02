@@ -33,6 +33,14 @@ dist-ssr
 *.sln
 *.sw?
 
+# Environment & Credentials (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+*service-account*.json
+
 # CMS Storage & Local DB
 data/storage/videos/*
 !data/storage/videos/.gitkeep
+data/users-db.json
+data/*.tmp.*

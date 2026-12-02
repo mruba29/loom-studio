@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   User,
   Sliders,
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_shell/settings")({
 });
 
 function SettingsPage() {
-  const { user, setUser } = useVideos();
+  const { user, updateProfile, logoutUser } = useVideos();
   const nav = useNavigate();
 
   const [activeTab, setActiveTab] = useState<
@@ -41,11 +41,26 @@ function SettingsPage() {
   // Profile Form State
   const [name, setName] = useState(user?.name ?? "Alex Morgan");
   const [email, setEmail] = useState(user?.email ?? "alex@example.com");
-  const [title, setTitle] = useState(user?.title ?? "Product Lead");
+  const [phone, setPhone] = useState(user?.phone ?? "");
+  const [organization, setOrganization] = useState(user?.organization ?? "Loom Studio Workspace");
+  const [designation, setDesignation] = useState(
+    user?.designation ?? user?.title ?? "Product Lead",
+  );
   const [timezone, setTimezone] = useState(user?.timezone ?? "America/Los_Angeles (PST)");
   const [bio, setBio] = useState(
     user?.bio ?? "Building asynchronous video collaboration tools for remote teams.",
   );
+
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name);
+    setEmail(user.email);
+    setPhone(user.phone ?? "");
+    setOrganization(user.organization ?? "Loom Studio Workspace");
+    setDesignation(user.designation ?? user.title ?? "Product Lead");
+    if (user.timezone) setTimezone(user.timezone);
+    if (user.bio) setBio(user.bio);
+  }, [user]);
 
   // Workspace State
   const [workspaceName, setWorkspaceName] = useState("Acme Corp Engineering");
@@ -66,14 +81,15 @@ function SettingsPage() {
   const [twoFactor, setTwoFactor] = useState(true);
   const [saved, setSaved] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (user) {
-      setUser({
-        ...user,
+      await updateProfile({
         name,
-        email,
-        title,
+        phone,
+        organization,
+        designation,
+        title: designation,
         timezone,
         bio,
       });
@@ -161,7 +177,29 @@ function SettingsPage() {
                   required
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  readOnly
+                  className="input-field text-xs bg-muted/40"
+                />
+              </label>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Phone Number</span>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+1 555 234 5678"
+                  className="input-field text-xs"
+                />
+              </label>
+
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Organization</span>
+                <input
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
                   className="input-field text-xs"
                 />
               </label>
@@ -169,10 +207,10 @@ function SettingsPage() {
 
             <div className="grid sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 text-xs font-semibold">
-                <span>Job Title / Role</span>
+                <span>Designation / Role</span>
                 <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  value={designation}
+                  onChange={(e) => setDesignation(e.target.value)}
                   className="input-field text-xs"
                 />
               </label>
@@ -433,8 +471,8 @@ function SettingsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setUser(null);
+                onClick={async () => {
+                  await logoutUser();
                   nav({ to: "/login" });
                 }}
                 className="btn btn-outline text-destructive hover:bg-destructive/10 text-xs font-bold"

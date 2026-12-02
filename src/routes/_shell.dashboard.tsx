@@ -28,7 +28,10 @@ export const Route = createFileRoute("/_shell/dashboard")({
   head: () => ({
     meta: [
       { title: "Dashboard — Loom Studio CMS" },
-      { name: "description", content: "Overview of your recordings, stats, and CMS platform tools." },
+      {
+        name: "description",
+        content: "Overview of your recordings, stats, and CMS platform tools.",
+      },
     ],
   }),
   component: DashboardPage,
@@ -49,11 +52,14 @@ function DashboardPage() {
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadDesc, setUploadDesc] = useState("");
   const [uploadCategory, setUploadCategory] = useState("Product Walkthroughs");
-  const [uploadVisibility, setUploadVisibility] = useState<"public" | "unlisted" | "private">("public");
+  const [uploadVisibility, setUploadVisibility] = useState<"public" | "unlisted" | "private">(
+    "public",
+  );
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -63,14 +69,16 @@ function DashboardPage() {
   const totalVideos = stats?.totalVideos ?? videos.length;
   const publishedVideos =
     stats?.publishedVideos ??
-    videos.filter((v) => (v.status || "Published").toLowerCase() === "published" || v.status === "ready").length;
+    videos.filter(
+      (v) => (v.status || "Published").toLowerCase() === "published" || v.status === "ready",
+    ).length;
   const processingVideos =
     stats?.processingVideos ??
     videos.filter((v) => (v.status || "").toLowerCase() === "processing").length;
   const needsReviewVideos =
     stats?.needsReviewVideos ??
     videos.filter(
-      (v) => (v.status || "").toLowerCase() === "needs review" || v.status === "flagged"
+      (v) => (v.status || "").toLowerCase() === "needs review" || v.status === "flagged",
     ).length;
   const failedVideos =
     stats?.failedVideos ??
@@ -80,12 +88,13 @@ function DashboardPage() {
   const totalDurationSec =
     stats?.totalDurationSec ?? videos.reduce((acc, v) => acc + (v.durationSec || 0), 0);
   const totalMinutes = Math.round(totalDurationSec / 60);
-  const storageUsed = stats?.storageUsedBytes ? formatBytes(stats.storageUsedBytes) : "1.4 GB";
+  const computedBytes =
+    stats?.storageUsedBytes ?? videos.reduce((acc, v) => acc + (v.fileSize || 0), 0);
+  const storageUsed = formatBytes(computedBytes);
 
   const currentRole = user?.role || "creator";
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const applySelectedFile = (file: File | undefined) => {
     if (!file) return;
 
     // Validate video MIME type
@@ -98,7 +107,9 @@ function DashboardPage() {
     // Configurable size limit: 500 MB
     const maxSizeBytes = 500 * 1024 * 1024;
     if (file.size > maxSizeBytes) {
-      setUploadError(`File too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Limit is 500 MB.`);
+      setUploadError(
+        `File too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Limit is 500 MB.`,
+      );
       setSelectedFile(null);
       return;
     }
@@ -108,6 +119,17 @@ function DashboardPage() {
     if (!uploadTitle.trim()) {
       setUploadTitle(file.name.replace(/\.[^/.]+$/, ""));
     }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    applySelectedFile(e.target.files?.[0]);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (uploading) return;
+    applySelectedFile(e.dataTransfer.files?.[0]);
   };
 
   const handleRealUpload = async (e: React.FormEvent) => {
@@ -139,7 +161,7 @@ function DashboardPage() {
         },
         (pct) => {
           setUploadProgress(pct);
-        }
+        },
       );
 
       setUploadSuccess(true);
@@ -175,8 +197,8 @@ function DashboardPage() {
               Welcome back, {user?.name.split(" ")[0] ?? "Creator"}!
             </h1>
             <p className="text-primary-foreground/80 text-sm sm:text-base leading-relaxed">
-              Capture high-fidelity screen and camera recordings, upload local videos to CMS storage,
-              and review platform moderation queues.
+              Capture high-fidelity screen and camera recordings, upload local videos to CMS
+              storage, and review platform moderation queues.
             </p>
           </div>
 
@@ -341,7 +363,9 @@ function DashboardPage() {
                 <ShieldAlert className="h-5 w-5 text-amber-600" />
                 <div>
                   <p className="text-sm font-bold">Review Queue</p>
-                  <p className="text-xs text-muted-foreground">Inspect reported videos ({needsReviewVideos})</p>
+                  <p className="text-xs text-muted-foreground">
+                    Inspect reported videos ({needsReviewVideos})
+                  </p>
                 </div>
               </div>
               <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition" />
@@ -357,7 +381,9 @@ function DashboardPage() {
                     <VideoIcon className="h-5 w-5 text-purple-600" />
                     <div>
                       <p className="text-sm font-bold">Video Management</p>
-                      <p className="text-xs text-muted-foreground">Search, filter & manage catalog</p>
+                      <p className="text-xs text-muted-foreground">
+                        Search, filter & manage catalog
+                      </p>
                     </div>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition" />
@@ -371,7 +397,9 @@ function DashboardPage() {
                     <Server className="h-5 w-5 text-blue-600" />
                     <div>
                       <p className="text-sm font-bold">Processing Jobs</p>
-                      <p className="text-xs text-muted-foreground">Transcoder & AI tasks ({processingVideos})</p>
+                      <p className="text-xs text-muted-foreground">
+                        Transcoder & AI tasks ({processingVideos})
+                      </p>
                     </div>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition" />
@@ -423,7 +451,8 @@ function DashboardPage() {
           <div className="relative w-full max-w-lg rounded-3xl border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-150">
             <h3 className="text-lg font-bold">Upload video file to CMS</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Upload video directly from your computer to private backend storage with automatic metadata indexing.
+              Upload video directly from your computer to private backend storage with automatic
+              metadata indexing.
             </p>
 
             <form onSubmit={handleRealUpload} className="mt-5 space-y-4">
@@ -439,10 +468,18 @@ function DashboardPage() {
 
               <div
                 onClick={() => !uploading && fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!uploading) setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
                 className={`rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition ${
-                  selectedFile
-                    ? "border-primary bg-primary/5"
-                    : "border-muted-foreground/30 bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
+                  isDragging
+                    ? "border-primary bg-primary/10 scale-[1.01]"
+                    : selectedFile
+                      ? "border-primary bg-primary/5"
+                      : "border-muted-foreground/30 bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
                 }`}
               >
                 {selectedFile ? (
@@ -452,7 +489,8 @@ function DashboardPage() {
                       {selectedFile.name}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Size: {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • {selectedFile.type || "video"}
+                      Size: {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB •{" "}
+                      {selectedFile.type || "video"}
                     </p>
                     <p className="text-[10px] text-primary font-semibold underline pt-1">
                       Click to choose a different file

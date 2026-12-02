@@ -3,8 +3,7 @@ import path from "node:path";
 import type { VideoRecord, CmsDashboardStats, VideoStatus, VideoModerationStatus } from "./types";
 import { SAMPLE_VIDEOS } from "../lib/videos";
 
-const DB_PATH =
-  process.env["DATABASE_FILE"] || path.join(process.cwd(), "data", "videos-db.json");
+const DB_PATH = process.env["DATABASE_FILE"] || path.join(process.cwd(), "data", "videos-db.json");
 
 let memoryVideos: VideoRecord[] = [];
 let initialized = false;
@@ -42,7 +41,8 @@ function normalizeModeration(status?: string | undefined): VideoModerationStatus
 function seedFromSampleVideos(): VideoRecord[] {
   return SAMPLE_VIDEOS.map((v, i) => {
     const status = normalizeStatus(v.status);
-    const modStatus = status === "Needs Review" ? "Pending" : status === "Failed" ? "Rejected" : "Approved";
+    const modStatus =
+      status === "Needs Review" ? "Pending" : status === "Failed" ? "Rejected" : "Approved";
     return {
       id: v.id,
       title: v.title,
@@ -75,6 +75,10 @@ function seedFromSampleVideos(): VideoRecord[] {
       tags: v.tags || [],
       chapters: v.chapters || [],
       transcript: v.transcript || [],
+      transcriptionStatus: v.transcript && v.transcript.length > 0 ? "Completed" : "Not Started",
+      transcriptionLanguage: "en",
+      transcriptionStatus: (v.transcript && v.transcript.length > 0) ? "Completed" : "Not Started",
+      transcriptionLanguage: "en",
       comments: v.comments || [],
     };
   });
@@ -127,7 +131,7 @@ export function listVideos(filters?: {
         v.description.toLowerCase().includes(q) ||
         v.author.name.toLowerCase().includes(q) ||
         v.id.toLowerCase().includes(q) ||
-        v.tags.some((t) => t.toLowerCase().includes(q))
+        v.tags.some((t) => t.toLowerCase().includes(q)),
     );
   }
 

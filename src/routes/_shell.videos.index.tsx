@@ -1,24 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search,
   SlidersHorizontal,
   LayoutGrid,
   List,
   Trash2,
-  Share2,
   Star,
   Plus,
   Play,
   CheckSquare,
   Square,
-  Clock,
-  Eye,
-  ArrowUpDown,
-  MoreVertical,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { useVideos } from "@/lib/video-store";
-import { filterAndSort, type SortKey, formatDuration, formatDate, type Video } from "@/lib/videos";
+import { filterAndSort, type SortKey } from "@/lib/videos";
 import { EmptyState, VideoCard } from "@/components/video-card";
 import { StatusBadge } from "./_shell.admin.videos";
 
@@ -35,8 +32,10 @@ export const Route = createFileRoute("/_shell/videos/")({
   component: MyVideosPage,
 });
 
+import { formatDuration, formatDate } from "@/lib/videos";
+
 function MyVideosPage() {
-  const { videos, remove, toggleFavorite, loading, error } = useVideos();
+  const { videos, user, remove, toggleFavorite, loading, error } = useVideos();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -46,8 +45,17 @@ function MyVideosPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 9;
 
+  // Show videos belonging to the logged-in user
+  const myVideos = user
+    ? videos.filter((v) => v.ownerId === user.id || v.author?.id === user.id)
+    : [];
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, activeFilter, statusFilter, sort]);
+
   // Filter by tab & status
-  let filtered = filterAndSort(videos, search, sort);
+  let filtered = filterAndSort(myVideos, search, sort);
   if (activeFilter === "favorites") {
     filtered = filtered.filter((v) => v.favorite);
   } else if (activeFilter === "shared") {
@@ -96,7 +104,8 @@ function MyVideosPage() {
             My Videos
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {videos.length} total recordings in your personal workspace library.
+            {myVideos.length} total recording{myVideos.length === 1 ? "" : "s"} owned by{" "}
+            {user?.name || "you"}.
           </p>
         </div>
 
@@ -120,7 +129,7 @@ function MyVideosPage() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            All Videos ({videos.length})
+            All Videos ({myVideos.length})
           </button>
           <button
             onClick={() => setActiveFilter("favorites")}
@@ -130,7 +139,7 @@ function MyVideosPage() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Favorites ({videos.filter((v) => v.favorite).length})
+            Favorites ({myVideos.filter((v) => v.favorite).length})
           </button>
           <button
             onClick={() => setActiveFilter("shared")}
@@ -140,7 +149,7 @@ function MyVideosPage() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Shared ({videos.filter((v) => v.shared).length})
+            Shared ({myVideos.filter((v) => v.shared).length})
           </button>
         </div>
 
@@ -227,8 +236,23 @@ function MyVideosPage() {
         </div>
       )}
 
+      {/* Loading & Error States */}
+      {loading && (
+        <div className="p-12 text-center space-y-2">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
+          <p className="text-xs text-muted-foreground font-medium">Loading your videos…</p>
+        </div>
+      )}
+
+      {error && !loading && (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>Error loading videos: {error}</span>
+        </div>
+      )}
+
       {/* Main Video View (Grid or List) */}
-      {filtered.length > 0 ? (
+      {!loading && filtered.length > 0 ? (
         <>
           {viewMode === "grid" ? (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -384,7 +408,7 @@ function MyVideosPage() {
             </div>
           )}
         </>
-      ) : (
+      ) : !loading ? (
         <EmptyState
           title={search ? "No matching videos" : "Your library is empty"}
           text={
@@ -400,7 +424,7 @@ function MyVideosPage() {
             )
           }
         />
-      )}
+      ) : null}
     </div>
   );
 }

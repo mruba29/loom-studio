@@ -16,13 +16,18 @@ export type Video = {
   visibility?: ("public" | "unlisted" | "private") | undefined;
   tags?: string[] | undefined;
   category?: string | undefined;
-  author?: {
-    id: string;
-    name: string;
-    email: string;
-    avatar?: string | undefined;
-    role?: string | undefined;
-  } | undefined;
+  folderId?: string | undefined;
+  channelIds?: string[] | undefined;
+  groupIds?: string[] | undefined;
+  author?:
+    | {
+        id: string;
+        name: string;
+        email: string;
+        avatar?: string | undefined;
+        role?: string | undefined;
+      }
+    | undefined;
   ownerId?: string | undefined;
   originalFilename?: string | undefined;
   storageKey?: string | undefined;
@@ -45,14 +50,35 @@ export type Video = {
     | undefined;
   chapters?: { time: number; title: string }[] | undefined;
   transcript?: { time: number; text: string }[] | undefined;
-  comments?: {
-    id: string;
-    author: string;
-    avatar?: string | undefined;
-    text: string;
-    createdAt: string;
-    timestamp?: number | undefined;
-  }[] | undefined;
+  transcriptionStatus?:
+    "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
+  transcriptionLanguage?: string | undefined;
+  transcriptionError?: string | undefined;
+  transcriptionProvider?: string | undefined;
+  transcriptionNoSpeech?: boolean | undefined;
+  transcriptionUpdatedAt?: string | undefined;
+  transcriptionStatus?:
+    | "Not Started"
+    | "Queued"
+    | "Processing"
+    | "Completed"
+    | "Failed"
+    | undefined;
+  transcriptionLanguage?: string | undefined;
+  transcriptionError?: string | undefined;
+  transcriptionProvider?: string | undefined;
+  transcriptionNoSpeech?: boolean | undefined;
+  transcriptionUpdatedAt?: string | undefined;
+  comments?:
+    | {
+        id: string;
+        author: string;
+        avatar?: string | undefined;
+        text: string;
+        createdAt: string;
+        timestamp?: number | undefined;
+      }[]
+    | undefined;
 };
 
 export type UserRole = "admin" | "creator" | "moderator" | "viewer";
@@ -62,10 +88,13 @@ export type UserProfile = {
   name: string;
   email: string;
   role: UserRole;
-  title?: string;
-  avatar?: string;
-  bio?: string;
-  timezone?: string;
+  phone?: string | undefined;
+  organization?: string | undefined;
+  designation?: string | undefined;
+  title?: string | undefined;
+  avatar?: string | undefined;
+  bio?: string | undefined;
+  timezone?: string | undefined;
 };
 
 export type NotificationItem = {

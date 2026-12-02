@@ -1,4 +1,10 @@
 import {
+  enqueueTranscriptionJob,
+  getDefaultTranscriptionLanguage,
+  getSttProviderConfig,
+  SUPPORTED_TRANSCRIPTION_LANGUAGES,
+} from "./transcription";
+import {
   listVideos,
   getVideoById,
   createVideo,
@@ -16,15 +22,66 @@ import {
   ALLOWED_MIME_TYPES,
   videoFileExists,
 } from "./storage";
-import { getAuthenticatedUser, canEditVideo, canDeleteVideo, canViewVideo } from "./auth";
+import {
+  getAuthenticatedUser,
+  canEditVideo,
+  canDeleteVideo,
+  canViewVideo,
+  createSessionCookieHeader,
+  clearSessionCookieHeader,
+  getSessionUserProfile,
+} from "./auth";
+import {
+  createRegisteredUser,
+  findUserByEmail,
+  toSafeUser,
+  updateRegisteredUser,
+  verifyPassword,
+} from "./users";
+import {
+  ensureSpreadsheetSchema,
+  SHEET_SCHEMA,
+  syncUserToGoogleSheets,
+  syncVideoToGoogleSheets,
+  testSheetsConnection,
+  type SheetTabName,
+} from "./sheets";
+import { generateUniqueId, metadataRepository } from "./db-adapter";
 import type { VideoRecord, VideoStatus, VideoVisibility } from "./types";
 
-function jsonResponse(data: unknown, status: number = 200): Response {
+function toSheetVideoPayload(v: VideoRecord) {
+  return {
+    id: v.id,
+    title: v.title,
+    ownerId: v.ownerId,
+    authorName: v.author.name,
+    authorEmail: v.author.email,
+    storageKey: v.storageKey,
+    mimeType: v.mimeType,
+    fileSize: v.fileSize,
+    durationSec: v.durationSec,
+    status: v.status,
+    visibility: v.visibility,
+    category: v.category,
+    tags: v.tags,
+    createdAt: v.createdAt,
+    updatedAt: v.updatedAt,
+  };
+}
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+function jsonResponse(
+  data: unknown,
+  status: number = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
 }
@@ -60,20 +117,390 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   }
 
   try {
+    // 0A. POST /api/auth/register - Register new user with server-side validation, scrypt hash & Sheets sync
+    if (pathname === "/api/auth/register" && method === "POST") {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body) return errorResponse("Invalid JSON payload", 400);
+
+      const fullName = typeof body["name"] === "string" ? body["name"].trim() : "";
+      const email = typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
+      const phone = typeof body["phone"] === "string" ? body["phone"].trim() : "";
+      const organization =
+        typeof body["organization"] === "string" ? body["organization"].trim() : "";
+      const designation = typeof body["designation"] === "string" ? body["designation"].trim() : "";
+      const password = typeof body["password"] === "string" ? body["password"] : "";
+      const confirmPassword =
+        typeof body["confirmPassword"] === "string" ? body["confirmPassword"] : "";
+      const role =
+        body["role"] === "viewer" || body["role"] === "creator" ? body["role"] : "creator";
+
+      if (!fullName || !email || !phone || !organization || !designation || !password) {
+        return errorResponse(
+          "All fields (Full Name, Email ID, Phone Number, Organization, Designation, and Password) are required.",
+          400,
+        );
+      }
+
+      if (!EMAIL_REGEX.test(email)) {
+        return errorResponse("Please enter a valid Email ID.", 400);
+      }
+
+      if (password.length < 6) {
+        return errorResponse("Password must be at least 6 characters long.", 400);
+      }
+
+      if (password !== confirmPassword) {
+        return errorResponse("Password and Confirm Password do not match.", 400);
+      }
+
+      if (findUserByEmail(email)) {
+        return errorResponse("An account with this email address is already registered.", 409);
+      }
+
+      const safeUser = createRegisteredUser({
+        name: fullName,
+        email,
+        phone,
+        organization,
+        designation,
+        password,
+        role,
+      });
+
+      const sheetsResult = await syncUserToGoogleSheets("register", safeUser);
+      const cookie = createSessionCookieHeader(safeUser.id, safeUser.role, request);
+
+      return jsonResponse(
+        {
+          success: true,
+          user: safeUser,
+          sheetsSynced: sheetsResult.synced,
+          message: "Account registered successfully.",
+        },
+        201,
+        { "Set-Cookie": cookie },
+      );
+    }
+
+    // 0B. POST /api/auth/login - Authenticate registered user with constant-time password verification
+    if (pathname === "/api/auth/login" && method === "POST") {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body) return errorResponse("Invalid JSON payload", 400);
+
+      const email = typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
+      const password = typeof body["password"] === "string" ? body["password"] : "";
+
+      if (!email || !password) {
+        return errorResponse("Email ID and Password are required.", 400);
+      }
+      if (!EMAIL_REGEX.test(email)) {
+        return errorResponse("Please enter a valid Email ID.", 400);
+      }
+
+      const existing = findUserByEmail(email);
+      if (!existing || !verifyPassword(password, existing.passwordHash)) {
+        return errorResponse("Invalid email address or password.", 401);
+      }
+
+      const safeUser = toSafeUser(existing);
+      const cookie = createSessionCookieHeader(safeUser.id, safeUser.role, request);
+      return jsonResponse(
+        {
+          success: true,
+          user: safeUser,
+          message: "Logged in successfully.",
+        },
+        200,
+        { "Set-Cookie": cookie },
+      );
+    }
+
+    // 0C. POST /api/auth/demo - Establish demo persona session cookie
+    if (pathname === "/api/auth/demo" && method === "POST") {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const role =
+        body &&
+        (body["role"] === "admin" ||
+          body["role"] === "creator" ||
+          body["role"] === "moderator" ||
+          body["role"] === "viewer")
+          ? body["role"]
+          : "creator";
+
+      const demoIds: Record<string, string> = {
+        admin: "u-1",
+        creator: "u-2",
+        moderator: "u-3",
+        viewer: "u-4",
+      };
+      const demoId = demoIds[role] || "u-2";
+      const cookie = createSessionCookieHeader(demoId, role, request);
+      return jsonResponse({ success: true, role }, 200, { "Set-Cookie": cookie });
+    }
+
+    // 0D. POST /api/auth/logout - Clear session cookie
+    if (pathname === "/api/auth/logout" && method === "POST") {
+      const clearCookie = clearSessionCookieHeader(request);
+      return jsonResponse({ success: true, message: "Logged out successfully." }, 200, {
+        "Set-Cookie": clearCookie,
+      });
+    }
+
+    // 0E. GET /api/auth/me - Return current authenticated user profile (no credentials/hashes)
+    if (pathname === "/api/auth/me" && method === "GET") {
+      const profile = getSessionUserProfile(request);
+      if (!profile) {
+        return jsonResponse({ authenticated: false, user: null }, 200);
+      }
+      return jsonResponse({ authenticated: true, user: profile }, 200);
+    }
+
+    // 0F. PATCH /api/profile - Update authenticated user's profile & sync to Google Sheets
+    if (pathname === "/api/profile" && method === "PATCH") {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body) return errorResponse("Invalid JSON payload", 400);
+
+      const sessionUser = getSessionUserProfile(request);
+      const authUser = getAuthenticatedUser(request);
+      const targetId = sessionUser?.id || authUser.id;
+
+      const updates = {
+        ...(typeof body["name"] === "string" && body["name"].trim()
+          ? { name: body["name"].trim() }
+          : {}),
+        ...(typeof body["phone"] === "string" ? { phone: body["phone"].trim() } : {}),
+        ...(typeof body["organization"] === "string"
+          ? { organization: body["organization"].trim() }
+          : {}),
+        ...(typeof body["designation"] === "string"
+          ? { designation: body["designation"].trim() }
+          : {}),
+        ...(typeof body["title"] === "string" ? { title: body["title"].trim() } : {}),
+        ...(typeof body["timezone"] === "string" ? { timezone: body["timezone"].trim() } : {}),
+        ...(typeof body["bio"] === "string" ? { bio: body["bio"].trim() } : {}),
+      };
+
+      const updatedDbUser = updateRegisteredUser(targetId, updates);
+      const safeProfile = updatedDbUser ?? {
+        id: targetId,
+        name: updates.name || sessionUser?.name || authUser.name,
+        email: sessionUser?.email || authUser.email,
+        phone: updates.phone ?? sessionUser?.phone ?? "",
+        organization: updates.organization ?? sessionUser?.organization ?? "Loom Studio Workspace",
+        designation: updates.designation ?? sessionUser?.designation ?? "Team Member",
+        role: (sessionUser?.role || authUser.role || "creator") as
+          "admin" | "creator" | "moderator" | "viewer",
+        title: updates.title ?? updates.designation ?? sessionUser?.title ?? "Team Member",
+        timezone: updates.timezone ?? sessionUser?.timezone,
+        bio: updates.bio ?? sessionUser?.bio,
+        createdAt: sessionUser?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const sheetsResult = await syncUserToGoogleSheets("update_profile", safeProfile);
+
+      return jsonResponse({
+        success: true,
+        user: safeProfile,
+        sheetsSynced: sheetsResult.synced,
+        message: "Profile updated successfully.",
+      });
+    }
+
+    // 0G. GET /api/sheets/status - Real Google Sheets configuration & connection check
+    if (pathname === "/api/sheets/status" && method === "GET") {
+      const status = await testSheetsConnection();
+      return jsonResponse({
+        ...status,
+        schemaTabs: Object.keys(SHEET_SCHEMA),
+      });
+    }
+
+    // 0H. POST /api/sheets/init - Create missing tabs & headers safely (Admin only)
+    if (pathname === "/api/sheets/init" && method === "POST") {
+      const user = getAuthenticatedUser(request);
+      if (user.role !== "admin") {
+        return errorResponse(
+          "Forbidden: Only administrators can initialize spreadsheet schema.",
+          403,
+        );
+      }
+      const result = await ensureSpreadsheetSchema(true);
+      return jsonResponse({ success: true, ...result });
+    }
+
+    // 0I. Generic modular metadata repository endpoints: /api/cms/:tab
+    const cmsTabMatch = pathname.match(/^\/api\/cms\/([A-Za-z]+)(?:\/([^/]+))?$/);
+    if (cmsTabMatch) {
+      const tabParam = cmsTabMatch[1] as SheetTabName | undefined;
+      const recordId = cmsTabMatch[2];
+      if (!tabParam || !(tabParam in SHEET_SCHEMA)) {
+        return errorResponse(`Unknown CMS tab: ${tabParam}`, 404);
+      }
+
+      const idColumns: Record<SheetTabName, string> = {
+        Users: "user_id",
+        Videos: "video_id",
+        Categories: "category_id",
+        Tags: "tag_id",
+        VideoTags: "video_id",
+        Channels: "channel_id",
+        Groups: "group_id",
+        Folders: "folder_id",
+        VideoTranscripts: "transcript_id",
+        ActivityLogs: "log_id",
+      };
+      const idCol = idColumns[tabParam];
+
+      if (method === "GET" && !recordId) {
+        const user = getAuthenticatedUser(request);
+        const q = url.searchParams.get("search") || "";
+        const records = q
+          ? await metadataRepository.search(tabParam, q)
+          : await metadataRepository.list(tabParam);
+
+        // Enforce Channel visibility permissions (public, internal, private)
+        const visibleRecords =
+          tabParam === "Channels"
+            ? records.filter((ch) => {
+                const vis = (ch["visibility"] || "public").toLowerCase();
+                if (vis === "private") {
+                  return user.role === "admin" || ch["owner_id"] === user.id;
+                }
+                return true; // public & internal accessible to authenticated workspace users
+              })
+            : records;
+
+        // Never expose password_hash over API
+        const sanitized =
+          tabParam === "Users"
+            ? visibleRecords.map(({ password_hash: _p, ...rest }) => rest)
+            : visibleRecords;
+        return jsonResponse({ tab: tabParam, records: sanitized });
+      }
+
+      if (method === "POST" && !recordId) {
+        const user = getAuthenticatedUser(request);
+        if (user.role === "viewer") {
+          return errorResponse("Forbidden: Viewers cannot create metadata records.", 403);
+        }
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+        if (!body) return errorResponse("Invalid JSON payload", 400);
+
+        const needsOwner =
+          tabParam === "Channels" || tabParam === "Groups" || tabParam === "Folders";
+
+        const payload: Record<string, unknown> = {
+          ...body,
+          ...(needsOwner ? { owner_id: user.id } : {}),
+          [idCol]:
+            typeof body[idCol] === "string" && body[idCol]
+              ? body[idCol]
+              : generateUniqueId(tabParam.toLowerCase().slice(0, 3)),
+          created_at: body["created_at"] || new Date().toISOString(),
+        };
+
+        const uniqueKeys =
+          tabParam === "Categories"
+            ? (["category_name"] as string[])
+            : tabParam === "Tags"
+              ? (["tag_name"] as string[])
+              : tabParam === "Users"
+                ? (["email"] as string[])
+                : ([idCol] as string[]);
+
+        const res = await metadataRepository.insert(tabParam, payload, uniqueKeys);
+        return jsonResponse(res, res.inserted ? 201 : 200);
+      }
+
+      if (method === "PATCH" && recordId) {
+        const user = getAuthenticatedUser(request);
+        if (user.role === "viewer") {
+          return errorResponse("Forbidden: Viewers cannot update metadata records.", 403);
+        }
+        const existingList = await metadataRepository.list(tabParam);
+        const existing = existingList.find((r) => r[idCol] === recordId);
+        if (!existing) return errorResponse("Record not found", 404);
+
+        const ownerBased =
+          tabParam === "Channels" || tabParam === "Groups" || tabParam === "Folders";
+        if (ownerBased && user.role !== "admin" && existing["owner_id"] !== user.id) {
+          return errorResponse("Forbidden: You do not have permission to edit this item.", 403);
+        }
+
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+        if (!body) return errorResponse("Invalid JSON payload", 400);
+
+        const updated = await metadataRepository.update(tabParam, idCol, recordId, body);
+        if (!updated) return errorResponse("Record not found", 404);
+        return jsonResponse({ success: true, record: updated });
+      }
+
+      if (method === "DELETE" && recordId) {
+        const user = getAuthenticatedUser(request);
+        if (user.role === "viewer") {
+          return errorResponse("Forbidden: Viewers cannot delete metadata records.", 403);
+        }
+
+        const existingList = await metadataRepository.list(tabParam);
+        const existing = existingList.find((r) => r[idCol] === recordId);
+        if (!existing) return errorResponse("Record not found", 404);
+
+        const ownerBased =
+          tabParam === "Channels" || tabParam === "Groups" || tabParam === "Folders";
+        if (ownerBased) {
+          if (user.role !== "admin" && existing["owner_id"] !== user.id) {
+            return errorResponse("Forbidden: You can only delete items you own.", 403);
+          }
+        } else if (user.role !== "admin" && user.role !== "moderator") {
+          return errorResponse("Forbidden: Only administrators can delete this metadata.", 403);
+        }
+
+        // Safe folder deletion: reparent child folders and unassign videos cleanly
+        if (tabParam === "Folders") {
+          const parentId = existing["parent_folder_id"] || "";
+          for (const child of existingList) {
+            if (child["parent_folder_id"] === recordId && child["folder_id"]) {
+              await metadataRepository.update("Folders", "folder_id", child["folder_id"], {
+                parent_folder_id: parentId,
+              });
+            }
+          }
+          const allVideos = listVideos();
+          for (const v of allVideos) {
+            if (v.folderId === recordId) {
+              updateVideo(v.id, { folderId: parentId || undefined });
+            }
+          }
+        }
+
+        const deleted = await metadataRepository.remove(tabParam, idCol, recordId);
+        return jsonResponse({ success: deleted, id: recordId });
+      }
+    }
+
     // 1. GET /api/stats - CMS platform metrics
     if (pathname === "/api/stats" && method === "GET") {
       const stats = getCmsDashboardStats();
       return jsonResponse(stats);
     }
 
-    // 2. GET /api/videos - List videos + stats
+    // 2. GET /api/videos - List videos + stats + signed playback URLs for viewable videos
     if (pathname === "/api/videos" && method === "GET") {
+      const user = getAuthenticatedUser(request);
       const search = url.searchParams.get("search") || undefined;
       const status = url.searchParams.get("status") || undefined;
       const visibility = url.searchParams.get("visibility") || undefined;
       const authorId = url.searchParams.get("authorId") || undefined;
 
-      const videos = listVideos({ search, status, visibility, authorId });
+      const videos = listVideos({ search, status, visibility, authorId }).map((v) => {
+        if (!canViewVideo(user, v)) return v;
+        const token = generateSignedPlaybackToken(v.id);
+        return {
+          ...v,
+          playbackUrl: `/api/videos/${v.id}/playback?token=${token}`,
+        };
+      });
       const stats = getCmsDashboardStats();
       return jsonResponse({ videos, stats });
     }
@@ -102,7 +529,8 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         description: typeof body["description"] === "string" ? body["description"].trim() : "",
         ownerId: user.id,
         author: user,
-        originalFilename: typeof body["originalFilename"] === "string" ? body["originalFilename"] : `${id}.webm`,
+        originalFilename:
+          typeof body["originalFilename"] === "string" ? body["originalFilename"] : `${id}.webm`,
         storageKey: typeof body["storageKey"] === "string" ? body["storageKey"] : `${id}.webm`,
         fileSize: typeof body["fileSize"] === "number" ? body["fileSize"] : 0,
         mimeType: typeof body["mimeType"] === "string" ? body["mimeType"] : "video/webm",
@@ -120,8 +548,12 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         isSample: false,
         category: typeof body["category"] === "string" ? body["category"] : "General",
         tags: Array.isArray(body["tags"]) ? (body["tags"] as string[]) : ["Recording"],
-        chapters: Array.isArray(body["chapters"]) ? (body["chapters"] as { time: number; title: string }[]) : [],
-        transcript: Array.isArray(body["transcript"]) ? (body["transcript"] as { time: number; text: string }[]) : [],
+        chapters: Array.isArray(body["chapters"])
+          ? (body["chapters"] as { time: number; title: string }[])
+          : [],
+        transcript: Array.isArray(body["transcript"])
+          ? (body["transcript"] as { time: number; text: string }[])
+          : [],
         comments: [],
       };
 
@@ -154,7 +586,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (fileSize > MAX_VIDEO_FILE_SIZE) {
         return errorResponse(
           `File size exceeds maximum limit of ${Math.round(MAX_VIDEO_FILE_SIZE / (1024 * 1024))} MB.`,
-          413
+          413,
         );
       }
 
@@ -166,7 +598,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (!isMimeAllowed && !mimeType.startsWith("video/")) {
         return errorResponse(
           `Invalid file format: '${mimeType}'. Supported video formats include WebM, MP4, QuickTime (MOV), and MKV.`,
-          415
+          415,
         );
       }
 
@@ -175,12 +607,19 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       const buffer = Buffer.from(arrayBuffer);
 
       // Extract metadata fields from form data
-      const title = (formData.get("title") as string)?.trim() || originalFilename.replace(/\.[^/.]+$/, "");
-      const description = (formData.get("description") as string)?.trim() || "Uploaded to Loom Studio CMS";
+      const title =
+        (formData.get("title") as string)?.trim() || originalFilename.replace(/\.[^/.]+$/, "");
+      const description =
+        (formData.get("description") as string)?.trim() || "Uploaded to Loom Studio CMS";
       const category = (formData.get("category") as string)?.trim() || "Product Walkthroughs";
       const durationSec = parseInt((formData.get("durationSec") as string) || "0", 10);
       const visibility = ((formData.get("visibility") as string) || "public") as VideoVisibility;
       const status = ((formData.get("status") as string) || "Published") as VideoStatus;
+      const requestedLanguage =
+        (formData.get("language") as string)?.trim() ||
+        (formData.get("transcriptionLanguage") as string)?.trim() ||
+        getDefaultTranscriptionLanguage();
+      const autoTranscribe = (formData.get("autoTranscribe") as string) !== "false";
 
       const videoId = `vid-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const fileExt = pathExt(originalFilename) || (mimeType.includes("mp4") ? "mp4" : "webm");
@@ -216,10 +655,16 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         tags: ["Upload", category],
         chapters: [],
         transcript: [],
+        transcriptionStatus: autoTranscribe ? "Queued" : "Not Started",
+        transcriptionLanguage: requestedLanguage,
         comments: [],
       };
 
       createVideo(record);
+      const sheetsResult = await syncVideoToGoogleSheets("upload", toSheetVideoPayload(record));
+      if (autoTranscribe) {
+        enqueueTranscriptionJob(videoId, { language: requestedLanguage });
+      }
 
       const playbackToken = generateSignedPlaybackToken(videoId);
       const playbackUrl = `/api/videos/${videoId}/playback?token=${playbackToken}`;
@@ -229,14 +674,28 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           success: true,
           video: record,
           playbackUrl,
+          sheetsSynced: sheetsResult.synced,
           message: "Video uploaded and processed successfully",
         },
-        201
+        201,
       );
     }
 
-    // Dynamic routes: /api/videos/:id, /api/videos/:id/playback, /api/videos/:id/token
-    const videoRouteMatch = pathname.match(/^\/api\/videos\/([^/]+)(\/(playback|token))?$/);
+    // Transcription configuration status (no secrets exposed)
+    if (pathname === "/api/transcription/status" && method === "GET") {
+      const stt = getSttProviderConfig();
+      return jsonResponse({
+        configured: stt.configured,
+        provider: stt.provider,
+        defaultLanguage: getDefaultTranscriptionLanguage(),
+        supportedLanguages: SUPPORTED_TRANSCRIPTION_LANGUAGES,
+      });
+    }
+
+    // Dynamic routes: /api/videos/:id, /api/videos/:id/playback, /api/videos/:id/token, /api/videos/:id/transcript, /api/videos/:id/transcribe
+    const videoRouteMatch = pathname.match(
+      /^\/api\/videos\/([^/]+)(\/(playback|token|transcript|transcribe))?$/,
+    );
     if (videoRouteMatch) {
       const videoId = videoRouteMatch[1];
       if (!videoId) {
@@ -281,12 +740,71 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       if (subAction === "token" && method === "GET") {
         const user = getAuthenticatedUser(request);
         if (!canViewVideo(user, video)) {
-          return errorResponse("Forbidden: You do not have permission to generate playback tokens for this video.", 403);
+          return errorResponse(
+            "Forbidden: You do not have permission to generate playback tokens for this video.",
+            403,
+          );
         }
 
         const token = generateSignedPlaybackToken(videoId, 3600);
         const playbackUrl = `/api/videos/${videoId}/playback?token=${token}`;
         return jsonResponse({ token, playbackUrl, expiresInSec: 3600 });
+      }
+
+      // Sub-route: GET /api/videos/:id/transcript - Protected transcript read
+      if (subAction === "transcript" && method === "GET") {
+        const user = getAuthenticatedUser(request);
+        if (!canViewVideo(user, video)) {
+          return errorResponse(
+            "Forbidden: You do not have permission to access this video's transcript.",
+            403,
+          );
+        }
+        const stt = getSttProviderConfig();
+        return jsonResponse({
+          videoId: video.id,
+          transcriptionStatus: video.transcriptionStatus || "Not Started",
+          transcriptionLanguage: video.transcriptionLanguage || getDefaultTranscriptionLanguage(),
+          transcriptionError: video.transcriptionError,
+          transcriptionProvider: video.transcriptionProvider,
+          transcriptionNoSpeech: !!video.transcriptionNoSpeech,
+          transcriptionUpdatedAt: video.transcriptionUpdatedAt,
+          transcript: video.transcript || [],
+          sttConfigured: stt.configured,
+        });
+      }
+
+      // Sub-route: POST /api/videos/:id/transcribe - Start or retry transcription
+      if (subAction === "transcribe" && method === "POST") {
+        const user = getAuthenticatedUser(request);
+        if (!canEditVideo(user, video)) {
+          return errorResponse(
+            "Forbidden: You do not have permission to transcribe this video.",
+            403,
+          );
+        }
+        if (video.isSample || !videoFileExists(video.storageKey)) {
+          return errorResponse(
+            "Cannot transcribe: no stored media file exists for this video.",
+            400,
+          );
+        }
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const language =
+          typeof body["language"] === "string" && body["language"].trim()
+            ? body["language"].trim()
+            : video.transcriptionLanguage || getDefaultTranscriptionLanguage();
+
+        const job = enqueueTranscriptionJob(videoId, { language });
+        return jsonResponse(
+          {
+            success: job.queued,
+            videoId,
+            transcriptionStatus: job.status,
+            transcriptionLanguage: language,
+          },
+          202,
+        );
       }
 
       // Main route: GET /api/videos/:id - Video Details
@@ -313,10 +831,22 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
         const patchData: Partial<VideoRecord> = {};
         if (body["title"] !== undefined) patchData.title = String(body["title"]).trim();
-        if (body["description"] !== undefined) patchData.description = String(body["description"]).trim();
-        if (typeof body["visibility"] === "string") patchData.visibility = body["visibility"] as VideoVisibility;
+        if (body["description"] !== undefined)
+          patchData.description = String(body["description"]).trim();
+        if (typeof body["visibility"] === "string")
+          patchData.visibility = body["visibility"] as VideoVisibility;
         if (typeof body["category"] === "string") patchData.category = body["category"];
         if (Array.isArray(body["tags"])) patchData.tags = body["tags"] as string[];
+        if (body["folderId"] !== undefined) {
+          patchData.folderId =
+            typeof body["folderId"] === "string" && body["folderId"] ? body["folderId"] : undefined;
+        }
+        if (Array.isArray(body["channelIds"])) {
+          patchData.channelIds = body["channelIds"] as string[];
+        }
+        if (Array.isArray(body["groupIds"])) {
+          patchData.groupIds = body["groupIds"] as string[];
+        }
         if (typeof body["hue"] === "number") patchData.hue = body["hue"];
         if (typeof body["status"] === "string") patchData.status = body["status"] as VideoStatus;
         if (typeof body["favorite"] === "boolean") patchData.favorite = body["favorite"];
@@ -324,6 +854,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         if (typeof body["durationSec"] === "number") patchData.durationSec = body["durationSec"];
 
         const updated = updateVideo(videoId, patchData);
+        if (updated) {
+          await syncVideoToGoogleSheets("update", toSheetVideoPayload(updated));
+        }
 
         return jsonResponse({ video: updated, success: true });
       }
@@ -341,6 +874,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         }
 
         const deleted = deleteVideo(videoId);
+        if (deleted) {
+          await syncVideoToGoogleSheets("delete", toSheetVideoPayload(video));
+        }
         return jsonResponse({ success: deleted, id: videoId });
       }
     }

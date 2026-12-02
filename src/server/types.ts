@@ -1,13 +1,9 @@
 export type VideoStatus =
-  | "Draft"
-  | "Uploading"
-  | "Processing"
-  | "Needs Review"
-  | "Published"
-  | "Rejected"
-  | "Failed";
+  "Draft" | "Uploading" | "Processing" | "Needs Review" | "Published" | "Rejected" | "Failed";
 
 export type VideoModerationStatus = "Pending" | "Approved" | "Rejected" | "Escalated";
+
+export type TranscriptionStatus = "Not Started" | "Queued" | "Processing" | "Completed" | "Failed";
 
 export type VideoVisibility = "public" | "unlisted" | "private";
 
@@ -43,16 +39,27 @@ export type VideoRecord = {
   isSample: boolean;
   category: string;
   tags: string[];
+  folderId?: string | undefined;
+  channelIds?: string[] | undefined;
+  groupIds?: string[] | undefined;
   chapters?: { time: number; title: string }[] | undefined;
   transcript?: { time: number; text: string }[] | undefined;
-  comments?: {
-    id: string;
-    author: string;
-    avatar?: string | undefined;
-    text: string;
-    createdAt: string;
-    timestamp?: number | undefined;
-  }[] | undefined;
+  transcriptionStatus?: TranscriptionStatus | undefined;
+  transcriptionLanguage?: string | undefined;
+  transcriptionError?: string | undefined;
+  transcriptionProvider?: string | undefined;
+  transcriptionNoSpeech?: boolean | undefined;
+  transcriptionUpdatedAt?: string | undefined;
+  comments?:
+    | {
+        id: string;
+        author: string;
+        avatar?: string | undefined;
+        text: string;
+        createdAt: string;
+        timestamp?: number | undefined;
+      }[]
+    | undefined;
 };
 
 export type CmsDashboardStats = {

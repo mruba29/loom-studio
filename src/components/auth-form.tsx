@@ -2,45 +2,119 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Logo } from "./logo";
 import { useVideos } from "@/lib/video-store";
-import { Sparkles, Shield, User, Video, Eye, ArrowRight, Check } from "lucide-react";
+import {
+  Sparkles,
+  Shield,
+  User,
+  Video,
+  Eye,
+  ArrowRight,
+  Check,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import type { UserRole } from "@/lib/videos";
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const nav = useNavigate();
-  const { setUser, setRole } = useVideos();
+  const { registerUser, loginUser, demoLogin } = useVideos();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [organization, setOrganization] = useState("");
+  const [designation, setDesignation] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [selectedRole, setSelectedRole] = useState<UserRole>("creator");
   const [loading, setLoading] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const isSignup = mode === "signup";
 
-  const handleAuth = (customRole?: UserRole, customEmail?: string, customName?: string) => {
+  const handleDemoLogin = async (role: UserRole, demoEmail: string, demoName: string) => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
     setLoading(true);
-    setTimeout(() => {
-      const targetRole = customRole || selectedRole;
-      const targetEmail = customEmail || email || "alex@example.com";
-      const targetName =
-        customName || name || (targetEmail.split("@")[0] ? targetEmail.split("@")[0]! : "User");
+    await demoLogin(role, demoEmail, demoName);
+    setLoading(false);
+    nav({ to: "/dashboard" });
+  };
 
-      setUser({
-        id: `u-${Date.now()}`,
-        name: targetName.charAt(0).toUpperCase() + targetName.slice(1),
-        email: targetEmail,
-        role: targetRole,
-        title:
-          targetRole === "admin"
-            ? "Platform Administrator"
-            : targetRole === "moderator"
-              ? "Content Moderator"
-              : "Video Creator",
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMsg("Please enter a valid Email ID.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg("Password must be at least 6 characters long.");
+      return;
+    }
+
+    if (isSignup) {
+      if (
+        !name.trim() ||
+        !trimmedEmail ||
+        !phone.trim() ||
+        !organization.trim() ||
+        !designation.trim()
+      ) {
+        setErrorMsg("Please fill in all required registration fields.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg("Password and Confirm Password do not match.");
+        return;
+      }
+
+      setLoading(true);
+      const res = await registerUser({
+        name: name.trim(),
+        email: trimmedEmail,
+        phone: phone.trim(),
+        organization: organization.trim(),
+        designation: designation.trim(),
+        password,
+        confirmPassword,
+        role: selectedRole,
       });
-      setRole(targetRole);
       setLoading(false);
+
+      if (!res.success) {
+        setErrorMsg(res.error || "Registration failed.");
+        return;
+      }
+
+      setSuccessMsg("Registration successful! Redirecting to your dashboard…");
+      setTimeout(() => {
+        nav({ to: "/dashboard" });
+      }, 650);
+      return;
+    }
+
+    setLoading(true);
+    const res = await loginUser(trimmedEmail, password);
+    setLoading(false);
+
+    if (!res.success) {
+      setErrorMsg(res.error || "Invalid email or password.");
+      return;
+    }
+
+    setSuccessMsg("Welcome back! Redirecting to your workspace…");
+    setTimeout(() => {
       nav({ to: "/dashboard" });
-    }, 450);
+    }, 500);
   };
 
   return (
@@ -75,7 +149,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button
                 type="button"
-                onClick={() => handleAuth("admin", "admin@loomstudio.io", "Alex Morgan")}
+                disabled={loading}
+                onClick={() => handleDemoLogin("admin", "admin@loomstudio.io", "Alex Morgan")}
                 className="flex flex-col items-center justify-center rounded-xl border bg-card p-2 text-xs font-semibold shadow-xs hover:border-primary hover:text-primary transition"
               >
                 <Shield className="h-4 w-4 mb-1 text-purple-600" />
@@ -83,7 +158,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </button>
               <button
                 type="button"
-                onClick={() => handleAuth("creator", "creator@loomstudio.io", "Elena Rostova")}
+                disabled={loading}
+                onClick={() => handleDemoLogin("creator", "creator@loomstudio.io", "Elena Rostova")}
                 className="flex flex-col items-center justify-center rounded-xl border bg-card p-2 text-xs font-semibold shadow-xs hover:border-primary hover:text-primary transition"
               >
                 <Video className="h-4 w-4 mb-1 text-blue-600" />
@@ -91,7 +167,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </button>
               <button
                 type="button"
-                onClick={() => handleAuth("moderator", "mod@loomstudio.io", "Marcus Vance")}
+                disabled={loading}
+                onClick={() => handleDemoLogin("moderator", "mod@loomstudio.io", "Marcus Vance")}
                 className="flex flex-col items-center justify-center rounded-xl border bg-card p-2 text-xs font-semibold shadow-xs hover:border-primary hover:text-primary transition"
               >
                 <Eye className="h-4 w-4 mb-1 text-amber-600" />
@@ -99,7 +176,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </button>
               <button
                 type="button"
-                onClick={() => handleAuth("viewer", "viewer@loomstudio.io", "Sarah Connor")}
+                disabled={loading}
+                onClick={() => handleDemoLogin("viewer", "viewer@loomstudio.io", "Sarah Connor")}
                 className="flex flex-col items-center justify-center rounded-xl border bg-card p-2 text-xs font-semibold shadow-xs hover:border-primary hover:text-primary transition"
               >
                 <User className="h-4 w-4 mb-1 text-emerald-600" />
@@ -117,23 +195,67 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             </span>
           </div>
 
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleAuth();
-            }}
-          >
+          {errorMsg && (
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-medium text-destructive">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          <form className="space-y-4" onSubmit={handleFormSubmit}>
             {isSignup && (
               <>
                 <label className="block space-y-1.5 text-sm font-semibold">
-                  <span>Full name</span>
+                  <span>Full Name *</span>
                   <input
                     className="input-field"
                     required
                     placeholder="e.g. Alex Morgan"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-sm font-semibold">
+                    <span>Phone Number *</span>
+                    <input
+                      className="input-field"
+                      type="tel"
+                      required
+                      placeholder="+1 555 234 5678"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5 text-sm font-semibold">
+                    <span>Organization *</span>
+                    <input
+                      className="input-field"
+                      required
+                      placeholder="e.g. Acme Corp"
+                      value={organization}
+                      onChange={(e) => setOrganization(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1.5 text-sm font-semibold">
+                  <span>Designation *</span>
+                  <input
+                    className="input-field"
+                    required
+                    placeholder="e.g. Senior Product Manager"
+                    value={designation}
+                    onChange={(e) => setDesignation(e.target.value)}
                   />
                 </label>
 
@@ -180,7 +302,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             )}
 
             <label className="block space-y-1.5 text-sm font-semibold">
-              <span>Work email address</span>
+              <span>Email ID *</span>
               <input
                 className="input-field"
                 type="email"
@@ -193,7 +315,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-sm font-semibold">Password</span>
+                <span className="text-sm font-semibold">Password *</span>
                 {!isSignup && (
                   <Link
                     to="/forgot-password"
@@ -213,6 +335,21 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+
+            {isSignup && (
+              <label className="block space-y-1.5 text-sm font-semibold">
+                <span>Confirm Password *</span>
+                <input
+                  className="input-field"
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </label>
+            )}
 
             {isSignup && (
               <div className="flex items-center gap-2 pt-1">
