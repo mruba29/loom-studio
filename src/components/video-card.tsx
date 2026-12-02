@@ -2,35 +2,47 @@ import { Link } from "@tanstack/react-router";
 import { MoreVertical, Star, Pencil, Trash2, Play, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatDate, formatDuration, type Video } from "@/lib/videos";
+import { buildYouTubeThumbnailDataUrl } from "@/lib/thumbnails";
 import { useVideos } from "@/lib/video-store";
 
 export function Thumbnail({ video, className = "" }: { video: Video; className?: string }) {
+  const hasRealMedia = Boolean(
+    !video.isSample && (video.blobUrl || video.playbackUrl || video.storageKey),
+  );
+  const mediaSrc = video.blobUrl || video.playbackUrl || `/api/videos/${video.id}/playback`;
+  const fallbackImg = video.thumbnailUrl || buildYouTubeThumbnailDataUrl(video);
+
   return (
     <div
-      className={`relative aspect-video overflow-hidden rounded-xl ${className}`}
-      style={{
-        background: `linear-gradient(135deg, oklch(0.62 0.18 ${video.hue}), oklch(0.45 0.2 ${video.hue + 30}))`,
-      }}
+      className={`group/thumb relative aspect-video overflow-hidden rounded-xl bg-slate-950 ${className}`}
     >
-      {(video.blobUrl || video.playbackUrl || (video.storageKey && !video.isSample)) && (
+      <img
+        src={fallbackImg}
+        alt={video.title}
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover/thumb:scale-105 group-hover:scale-105"
+      />
+      {hasRealMedia && !video.thumbnailUrl && (
         <video
-          src={video.blobUrl || video.playbackUrl || `/api/videos/${video.id}/playback`}
+          src={`${mediaSrc}#t=0.5`}
           muted
+          playsInline
           preload="metadata"
-          className="absolute inset-0 h-full w-full object-cover opacity-90"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover/thumb:scale-105 group-hover:scale-105"
         />
       )}
-      <div className="absolute inset-0 grid place-items-center">
-        <span className="grid h-11 w-11 place-items-center rounded-full bg-background/90 text-primary shadow-card">
-          <Play className="h-5 w-5 fill-current" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+      <div className="absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-hover/thumb:opacity-100 group-hover:opacity-100">
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-black/20 transition-transform duration-200 group-hover:scale-110">
+          <Play className="ml-0.5 h-5 w-5 fill-current" />
         </span>
       </div>
       {video.isSample && (
-        <span className="absolute left-2 top-2 rounded-md bg-background/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-foreground">
+        <span className="absolute left-2 top-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">
           Sample
         </span>
       )}
-      <span className="absolute bottom-2 right-2 rounded-md bg-overlay px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+      <span className="absolute bottom-2 right-2 rounded bg-black/85 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
         {formatDuration(video.durationSec)}
       </span>
     </div>
@@ -57,12 +69,22 @@ export function VideoCard({ video }: { video: Video }) {
     setEditing(false);
   };
 
+  const creatorName = video.author?.name || "Ruba";
+  const creatorInitial = creatorName.trim().slice(0, 1).toUpperCase() || "R";
+  const viewsCount = video.views ?? 0;
+
   return (
-    <div className="group rounded-2xl border bg-card p-3 shadow-card transition hover:-translate-y-0.5">
+    <div className="group rounded-2xl border bg-card p-3 shadow-card transition hover:-translate-y-0.5 hover:border-primary/40">
       <Link to="/videos/$videoId" params={{ videoId: video.id }}>
         <Thumbnail video={video} />
       </Link>
-      <div className="mt-3 flex items-start gap-2">
+      <div className="mt-3 flex items-start gap-2.5">
+        <div
+          className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-primary-foreground"
+          title={creatorName}
+        >
+          {creatorInitial}
+        </div>
         <div className="min-w-0 flex-1">
           {editing ? (
             <input
@@ -77,12 +99,14 @@ export function VideoCard({ video }: { video: Video }) {
             <Link
               to="/videos/$videoId"
               params={{ videoId: video.id }}
-              className="block truncate font-semibold hover:text-primary"
+              className="line-clamp-2 text-sm font-semibold leading-snug hover:text-primary"
             >
               {video.title}
             </Link>
           )}
-          <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(video.createdAt)}</p>
+          <p className="mt-1 truncate text-xs text-muted-foreground">
+            {creatorName} · {viewsCount} views · {formatDate(video.createdAt)}
+          </p>
         </div>
         <button
           onClick={() => toggleFavorite(video.id)}
