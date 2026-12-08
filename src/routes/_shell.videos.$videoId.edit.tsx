@@ -19,7 +19,7 @@ import { formatDuration } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/videos/$videoId/edit")({
   head: () => ({
     meta: [
-      { title: "Edit Video Details — Loom Studio" },
+      { title: "Edit Video Details — TRUSTGRID" },
       {
         name: "description",
         content: "Update video metadata, visibility, tags, and trim boundaries.",

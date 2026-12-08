@@ -7,7 +7,7 @@ import type { UserRole } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/admin/roles")({
   head: () => ({
     meta: [
-      { title: "Roles & Permissions — Loom Studio" },
+      { title: "Roles & Permissions — TRUSTGRID" },
       {
         name: "description",
         content: "Configure Role-Based Access Control (RBAC) and feature capabilities.",

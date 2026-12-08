@@ -15,6 +15,7 @@ export const KNOWN_USERS: Record<string, VideoAuthor> = {
     name: "Ruba",
     email: "alex@example.com",
     role: "admin",
+    userCategory: "super_admin",
     avatar: "RU",
   },
   "u-2": {
@@ -22,6 +23,7 @@ export const KNOWN_USERS: Record<string, VideoAuthor> = {
     name: "Sarah Lin",
     email: "sarah.lin@company.org",
     role: "creator",
+    userCategory: "direct_user",
     avatar: "SL",
   },
   "u-3": {
@@ -29,6 +31,7 @@ export const KNOWN_USERS: Record<string, VideoAuthor> = {
     name: "Marcus Vance",
     email: "mvance@enterprise.io",
     role: "moderator",
+    userCategory: "super_admin",
     avatar: "MV",
   },
   "u-4": {
@@ -36,6 +39,7 @@ export const KNOWN_USERS: Record<string, VideoAuthor> = {
     name: "Chloe Bennett",
     email: "chloe.b@startup.co",
     role: "viewer",
+    userCategory: "direct_user",
     avatar: "CB",
   },
 };
@@ -154,9 +158,11 @@ export function getSessionUserProfile(request: Request): SafeUserProfile | null 
       email: demoUser.email,
       phone: "",
       organization: "Loom Studio Workspace",
-      designation: demoUser.role === "admin" ? "Platform Administrator" : "Team Member",
+      designation: demoUser.role === "admin" ? "Super Administrator" : "Team Member",
       role: (session.role as SafeUserProfile["role"]) || "creator",
-      title: demoUser.role === "admin" ? "Platform Administrator" : "Team Member",
+      userCategory: demoUser.userCategory || (demoUser.role === "admin" ? "super_admin" : "direct_user"),
+      accountStatus: "active",
+      title: demoUser.role === "admin" ? "Super Administrator" : "Team Member",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -168,6 +174,64 @@ export function getSessionUserProfile(request: Request): SafeUserProfile | null 
 /**
  * Extract authenticated user from HttpOnly session cookie, Authorization header, or custom headers.
  */
+export function getOptionalAuthenticatedUser(request: Request): VideoAuthor | null {
+  const session = getSessionFromRequest(request);
+  if (session) {
+    const dbUser = findUserById(session.userId);
+    if (dbUser) {
+      return {
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
+        userCategory: dbUser.userCategory,
+        ...(dbUser.organizationId ? { organizationId: dbUser.organizationId } : {}),
+        ...(dbUser.organization ? { organizationName: dbUser.organization } : {}),
+        avatar: dbUser.name.slice(0, 2).toUpperCase(),
+      };
+    }
+    const known = KNOWN_USERS[session.userId];
+    if (known) return known;
+  }
+
+  const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
+  const userIdHeader = request.headers.get("x-user-id");
+
+  let userId: string | null = null;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    userId = authHeader.substring(7).trim();
+  } else if (userIdHeader) {
+    userId = userIdHeader.trim();
+  }
+
+  if (!userId) return null;
+
+  const dbUser = findUserById(userId);
+  if (dbUser) {
+    return {
+      id: dbUser.id,
+      name: dbUser.name,
+      email: dbUser.email,
+      role: dbUser.role,
+      userCategory: dbUser.userCategory,
+      ...(dbUser.organizationId ? { organizationId: dbUser.organizationId } : {}),
+      ...(dbUser.organization ? { organizationName: dbUser.organization } : {}),
+      avatar: dbUser.name.slice(0, 2).toUpperCase(),
+    };
+  }
+
+  return (
+    KNOWN_USERS[userId] || {
+      id: userId,
+      name: "Authenticated Creator",
+      email: `${userId}@trustgrid.internal`,
+      role: "creator",
+      userCategory: "direct_user",
+      avatar: "AC",
+    }
+  );
+}
+
 export function getAuthenticatedUser(request: Request): VideoAuthor {
   const session = getSessionFromRequest(request);
   if (session) {
@@ -178,6 +242,9 @@ export function getAuthenticatedUser(request: Request): VideoAuthor {
         name: dbUser.name,
         email: dbUser.email,
         role: dbUser.role,
+        userCategory: dbUser.userCategory,
+        ...(dbUser.organizationId ? { organizationId: dbUser.organizationId } : {}),
+        ...(dbUser.organization ? { organizationName: dbUser.organization } : {}),
         avatar: dbUser.name.slice(0, 2).toUpperCase(),
       };
     }
@@ -203,6 +270,9 @@ export function getAuthenticatedUser(request: Request): VideoAuthor {
       name: dbUser.name,
       email: dbUser.email,
       role: dbUser.role,
+      userCategory: dbUser.userCategory,
+      ...(dbUser.organizationId ? { organizationId: dbUser.organizationId } : {}),
+      ...(dbUser.organization ? { organizationName: dbUser.organization } : {}),
       avatar: dbUser.name.slice(0, 2).toUpperCase(),
     };
   }
@@ -217,40 +287,76 @@ export function getAuthenticatedUser(request: Request): VideoAuthor {
     name: "Authenticated Creator",
     email: `${userId}@loomstudio.internal`,
     role: "creator",
+    userCategory: "direct_user",
     avatar: "AC",
   };
 }
 
+function isPlatformSuperAdmin(user: VideoAuthor): boolean {
+  if (user.role === "super_admin" || user.userCategory === "super_admin") return true;
+  return user.role === "admin" && !user.organizationId && user.userCategory !== "organization";
+}
+
+function isSameOrgAdmin(user: VideoAuthor, video: VideoRecord): boolean {
+  return (
+    Boolean(user.organizationId) &&
+    Boolean(video.organizationId) &&
+    user.organizationId === video.organizationId &&
+    (user.role === "org_admin" || user.role === "admin")
+  );
+}
+
 /**
  * Validate if a user has permission to edit a video.
- * Enforces ownership or administrative privilege.
+ * Enforces ownership, organization isolation, or platform super-admin privilege.
  */
 export function canEditVideo(user: VideoAuthor, video: VideoRecord): boolean {
-  if (user.role === "admin") return true;
+  if (isPlatformSuperAdmin(user)) return true;
+  if (isSameOrgAdmin(user, video)) return true;
+  if (video.organizationId && user.organizationId !== video.organizationId) return false;
   return video.ownerId === user.id;
 }
 
 /**
  * Validate if a user has permission to delete a video.
- * Enforces ownership or administrative privilege.
+ * Enforces ownership, organization isolation, or platform super-admin privilege.
  */
 export function canDeleteVideo(user: VideoAuthor, video: VideoRecord): boolean {
-  if (user.role === "admin") return true;
+  if (isPlatformSuperAdmin(user)) return true;
+  if (isSameOrgAdmin(user, video)) return true;
+  if (video.organizationId && user.organizationId !== video.organizationId) return false;
   return video.ownerId === user.id;
 }
 
 /**
  * Validate if a user can view or play a video.
+ * Enforces organization-level data isolation for private/org videos.
  */
 export function canViewVideo(user: VideoAuthor | null, video: VideoRecord): boolean {
   if (video.status === "Rejected") {
     if (!user) return false;
-    return user.role === "admin" || user.role === "moderator" || video.ownerId === user.id;
+    if (isPlatformSuperAdmin(user) || isSameOrgAdmin(user, video)) return true;
+    if (user.role === "moderator" && (!video.organizationId || user.organizationId === video.organizationId)) {
+      return true;
+    }
+    return video.ownerId === user.id;
   }
 
   if (video.visibility === "private") {
     if (!user) return false;
-    return user.role === "admin" || video.ownerId === user.id;
+    if (isPlatformSuperAdmin(user)) return true;
+    if (video.organizationId) {
+      if (user.organizationId !== video.organizationId) return false;
+      return video.ownerId === user.id || isSameOrgAdmin(user, video);
+    }
+    return video.ownerId === user.id;
+  }
+
+  // Unlisted company videos stay isolated inside their organization
+  if (video.visibility === "unlisted" && video.organizationId) {
+    if (!user) return false;
+    if (isPlatformSuperAdmin(user)) return true;
+    return user.organizationId === video.organizationId || video.ownerId === user.id;
   }
 
   return true;

@@ -79,13 +79,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Loom Studio — Integrated Video Platform" },
+      { title: "TRUSTGRID — AI Video & Analytics Platform" },
       {
         name: "description",
         content:
-          "Record your screen and camera, collaborate with async video messages, and manage content.",
+          "TRUSTGRID (AI SDE/FDE Internship 2028 G3): Record your screen and camera with virtual backgrounds, collaborate with async video, and analyze presentations.",
       },
-      { property: "og:title", content: "Loom Studio — Integrated Video Platform" },
+      { property: "og:title", content: "TRUSTGRID — AI Video & Analytics Platform" },
       {
         property: "og:description",
         content:

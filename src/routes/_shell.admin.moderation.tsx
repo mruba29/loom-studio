@@ -18,7 +18,7 @@ import type { ModerationReport } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/admin/moderation")({
   head: () => ({
     meta: [
-      { title: "Moderator Review Queue — Loom Studio" },
+      { title: "Moderator Review Queue — TRUSTGRID" },
       {
         name: "description",
         content: "Review and enforce content moderation and safety guidelines.",

@@ -20,15 +20,16 @@ export type Video = {
   channelIds?: string[] | undefined;
   groupIds?: string[] | undefined;
   author?:
-  | {
-    id: string;
-    name: string;
-    email: string;
-    avatar?: string | undefined;
-    role?: string | undefined;
-  }
-  | undefined;
+    | {
+        id: string;
+        name: string;
+        email: string;
+        avatar?: string | undefined;
+        role?: string | undefined;
+      }
+    | undefined;
   ownerId?: string | undefined;
+  organizationId?: string | undefined;
   originalFilename?: string | undefined;
   storageKey?: string | undefined;
   fileSize?: number | undefined;
@@ -36,58 +37,60 @@ export type Video = {
   playbackUrl?: string | undefined;
   moderationStatus?: ("Pending" | "Approved" | "Rejected" | "Escalated") | undefined;
   status?:
-  | "Draft"
-  | "Uploading"
-  | "Processing"
-  | "Needs Review"
-  | "Published"
-  | "Rejected"
-  | "Failed"
-  | "ready"
-  | "processing"
-  | "flagged"
-  | "failed"
-  | undefined;
+    | "Draft"
+    | "Uploading"
+    | "Processing"
+    | "Needs Review"
+    | "Published"
+    | "Rejected"
+    | "Failed"
+    | "ready"
+    | "processing"
+    | "flagged"
+    | "failed"
+    | undefined;
   chapters?: { time: number; title: string }[] | undefined;
   transcript?: { time: number; text: string }[] | undefined;
   transcriptionStatus?:
-  "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
+    "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
   transcriptionLanguage?: string | undefined;
   transcriptionError?: string | undefined;
   transcriptionProvider?: string | undefined;
   transcriptionNoSpeech?: boolean | undefined;
   transcriptionUpdatedAt?: string | undefined;
   transcriptionStatus?:
-  | "Not Started"
-  | "Queued"
-  | "Processing"
-  | "Completed"
-  | "Failed"
-  | undefined;
+    "Not Started" | "Queued" | "Processing" | "Completed" | "Failed" | undefined;
   transcriptionLanguage?: string | undefined;
   transcriptionError?: string | undefined;
   transcriptionProvider?: string | undefined;
   transcriptionNoSpeech?: boolean | undefined;
   transcriptionUpdatedAt?: string | undefined;
   comments?:
-  | {
-    id: string;
-    author: string;
-    avatar?: string | undefined;
-    text: string;
-    createdAt: string;
-    timestamp?: number | undefined;
-  }[]
-  | undefined;
+    | {
+        id: string;
+        author: string;
+        avatar?: string | undefined;
+        text: string;
+        createdAt: string;
+        timestamp?: number | undefined;
+      }[]
+    | undefined;
 };
 
-export type UserRole = "admin" | "creator" | "moderator" | "viewer";
+export type UserRole = "super_admin" | "org_admin" | "admin" | "creator" | "moderator" | "viewer";
+
+export type UserCategory = "super_admin" | "organization" | "direct_user";
+
+export type OrganizationType = "company" | "college" | "university" | "firm";
 
 export type UserProfile = {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  userCategory?: UserCategory | undefined;
+  organizationId?: string | undefined;
+  accountStatus?: "active" | "suspended" | undefined;
   phone?: string | undefined;
   organization?: string | undefined;
   designation?: string | undefined;
@@ -139,11 +142,11 @@ export type ProcessingJob = {
   videoId: string;
   videoTitle: string;
   stage:
-  | "Ingesting"
-  | "Transcoding 1080p"
-  | "Transcoding 720p"
-  | "Whisper Transcription"
-  | "AI Moderation Scan";
+    | "Ingesting"
+    | "Transcoding 1080p"
+    | "Transcoding 720p"
+    | "Whisper Transcription"
+    | "AI Moderation Scan";
   type: "transcode" | "whisper_stt" | "thumbnail" | "moderation_ai";
   status: "queued" | "processing" | "completed" | "failed";
   progress: number;
@@ -457,7 +460,7 @@ export const SAMPLE_NOTIFICATIONS: NotificationItem[] = [
   },
   {
     id: "notif-5",
-    title: "Welcome to Loom Studio",
+    title: "Welcome to TRUSTGRID",
     message:
       "Explore the recording studio, collaborate with async video messages, and share links seamlessly.",
     type: "system",
@@ -844,17 +847,25 @@ export function formatDate(iso: string) {
   });
 }
 
+export function formatFileSize(bytes: number) {
+  if (!bytes || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const val = bytes / Math.pow(1024, idx);
+  return `${val >= 10 || idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
+}
+
 export type SortKey = "newest" | "oldest" | "title" | "duration" | "views";
 
 export function filterAndSort(videos: Video[], query: string, sort: SortKey) {
   const q = query.trim().toLowerCase();
   const list = q
     ? videos.filter(
-      (v) =>
-        v.title.toLowerCase().includes(q) ||
-        (v.description && v.description.toLowerCase().includes(q)) ||
-        (v.tags && v.tags.some((t) => t.toLowerCase().includes(q))),
-    )
+        (v) =>
+          v.title.toLowerCase().includes(q) ||
+          (v.description && v.description.toLowerCase().includes(q)) ||
+          (v.tags && v.tags.some((t) => t.toLowerCase().includes(q))),
+      )
     : [...videos];
   list.sort((a, b) => {
     if (sort === "newest") return b.createdAt.localeCompare(a.createdAt);

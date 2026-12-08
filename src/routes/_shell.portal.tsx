@@ -7,7 +7,7 @@ import { filterAndSort, type SortKey, formatDuration, formatDate } from "@/lib/v
 export const Route = createFileRoute("/_shell/portal")({
   head: () => ({
     meta: [
-      { title: "Video Portal — Loom Studio" },
+      { title: "Video Portal — TRUSTGRID" },
       {
         name: "description",
         content: "Explore public and team video messages, tutorials, and walkthroughs.",

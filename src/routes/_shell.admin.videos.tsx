@@ -19,6 +19,8 @@ import {
   Save,
   Upload,
   FileVideo,
+  Link2,
+  Check,
 } from "lucide-react";
 import { useVideos } from "@/lib/video-store";
 import { formatDuration, formatDate, type Video } from "@/lib/videos";
@@ -27,7 +29,7 @@ import { VideoCard, EmptyState, Thumbnail } from "@/components/video-card";
 export const Route = createFileRoute("/_shell/admin/videos")({
   head: () => ({
     meta: [
-      { title: "Video Management — Loom Studio CMS" },
+      { title: "Video Management — TRUSTGRID" },
       {
         name: "description",
         content:
@@ -92,8 +94,10 @@ export function StatusBadge({ status }: { status?: string | undefined }) {
 function VideoManagementPage() {
   const { videos, remove, updateVideo, uploadVideoFile, user, loading, error } = useVideos();
   const [search, setSearch] = useState("");
+  const [userFilter, setUserFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [visibilityFilter, setVisibilityFilter] = useState("all");
+  const [copiedVideoId, setCopiedVideoId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pageNotice, setPageNotice] = useState<string | null>(null);
@@ -194,12 +198,26 @@ function VideoManagementPage() {
     }
   };
 
+  const uploaderOptions = Array.from(
+    new Map(
+      videos
+        .filter((v) => v.author?.name || v.ownerId)
+        .map((v) => [
+          v.ownerId || v.author?.id || "unknown",
+          v.author?.name || v.author?.email || v.ownerId || "Unknown",
+        ]),
+    ).entries(),
+  );
+
   const filtered = videos.filter((v) => {
     const matchesSearch =
       v.title.toLowerCase().includes(search.toLowerCase()) ||
       v.id.toLowerCase().includes(search.toLowerCase()) ||
       (v.author?.name && v.author.name.toLowerCase().includes(search.toLowerCase())) ||
       (v.tags && v.tags.some((t) => t.toLowerCase().includes(search.toLowerCase())));
+
+    const matchesUser =
+      userFilter === "all" || v.ownerId === userFilter || v.author?.id === userFilter;
 
     const vStatus = (v.status || "Published").toLowerCase();
     const matchesStatus =
@@ -210,7 +228,7 @@ function VideoManagementPage() {
 
     const matchesVisibility = visibilityFilter === "all" || v.visibility === visibilityFilter;
 
-    return matchesSearch && matchesStatus && matchesVisibility;
+    return matchesSearch && matchesUser && matchesStatus && matchesVisibility;
   });
 
   const toggleSelect = (id: string) => {
@@ -226,7 +244,11 @@ function VideoManagementPage() {
   };
 
   const openEditModal = (v: Video) => {
-    const canEdit = user?.role === "admin" || v.ownerId === user?.id || v.author?.id === user?.id;
+    const canEdit =
+      user?.role === "super_admin" ||
+      user?.role === "admin" ||
+      v.ownerId === user?.id ||
+      v.author?.id === user?.id;
     if (!canEdit) {
       setPageNotice(
         "Unauthorized: You can only edit videos you own or with administrator permissions.",
@@ -431,10 +453,23 @@ function VideoManagementPage() {
           />
         </div>
 
-        {/* Filter by Status & Visibility */}
+        {/* Filter by User, Status & Visibility */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+            <select
+              aria-label="Filter by user"
+              value={userFilter}
+              onChange={(e) => setUserFilter(e.target.value)}
+              className="input-field text-xs py-1.5 sm:w-40 font-medium"
+            >
+              <option value="all">All Users</option>
+              {uploaderOptions.map(([uid, uname]) => (
+                <option key={uid} value={uid}>
+                  {uname}
+                </option>
+              ))}
+            </select>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -625,11 +660,30 @@ function VideoManagementPage() {
                   <td className="p-3.5 text-muted-foreground">{formatDate(v.createdAt)}</td>
                   <td className="p-3.5 text-right">
                     <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (typeof window !== "undefined") {
+                            const url = `${window.location.origin}/videos/${v.id}`;
+                            await navigator.clipboard?.writeText(url);
+                            setCopiedVideoId(v.id);
+                            setTimeout(() => setCopiedVideoId(null), 2000);
+                          }
+                        }}
+                        className="btn btn-ghost p-1.5 text-foreground hover:text-primary"
+                        title="Copy CMS URL"
+                      >
+                        {copiedVideoId === v.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
                       <Link
                         to="/videos/$videoId"
                         params={{ videoId: v.id }}
                         className="btn btn-ghost p-1.5"
-                        title="Open video details & player"
+                        title="Open CMS video URL & player"
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </Link>

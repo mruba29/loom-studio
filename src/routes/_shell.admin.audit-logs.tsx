@@ -19,7 +19,7 @@ import type { AuditLogItem } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/admin/audit-logs")({
   head: () => ({
     meta: [
-      { title: "Reports & Audit Logs — Loom Studio" },
+      { title: "Reports & Audit Logs — TRUSTGRID" },
       {
         name: "description",
         content: "Compliance audit trail, security events, and administrative reports.",

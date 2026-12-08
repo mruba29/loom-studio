@@ -8,6 +8,7 @@ export type PresetBackground = {
   id: string;
   label: string;
   dataUrl: string;
+  imageUrl?: string | undefined;
   accentColor: string;
 };
 
@@ -23,12 +24,59 @@ export type BackgroundSettings = {
   defaultCustomImageName?: string | undefined;
 };
 
+export type OverlayPosition = "bottom-left" | "bottom-right" | "top-left" | "top-right";
+export type OverlaySize = "sm" | "md" | "lg";
+
 export type NameOverlaySettings = {
   enabled: boolean;
   name: string;
   subtitle: string;
   style: NameOverlayStyle;
+  position?: OverlayPosition | undefined;
+  size?: OverlaySize | undefined;
 };
+
+export type AttirePreset = "none" | "formal" | "corporate" | "casual" | "traditional" | "custom";
+
+export type AttireSettings = {
+  preset: AttirePreset;
+  consentVerified: boolean;
+  customLabel: string;
+};
+
+export const ATTIRE_PRESETS: Array<{ id: AttirePreset; label: string; description: string }> = [
+  { id: "none", label: "Original Attire", description: "Use real camera clothing as-is" },
+  { id: "formal", label: "Formal", description: "Executive blazer & crisp collar framing" },
+  { id: "corporate", label: "Corporate", description: "Smart business studio styling" },
+  { id: "casual", label: "Casual", description: "Relaxed creator crewneck look" },
+  { id: "traditional", label: "Traditional", description: "Cultural & ceremonial studio attire" },
+  { id: "custom", label: "Custom Approved", description: "Organization-approved custom attire" },
+];
+
+export type BrandingOverlaySettings = {
+  logoEnabled: boolean;
+  logoText: string;
+  logoImageUrl?: string | undefined;
+  watermarkText: string;
+  watermarkOpacity: number;
+  position: OverlayPosition;
+  size: OverlaySize;
+};
+
+export function createInitialAttireSettings(): AttireSettings {
+  return { preset: "none", consentVerified: false, customLabel: "" };
+}
+
+export function createInitialBrandingSettings(): BrandingOverlaySettings {
+  return {
+    logoEnabled: false,
+    logoText: "TRUSTGRID",
+    watermarkText: "",
+    watermarkOpacity: 0.35,
+    position: "top-right",
+    size: "md",
+  };
+}
 
 function makeSvgDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
@@ -37,7 +85,8 @@ function makeSvgDataUrl(svg: string): string {
 export const PRESET_BACKGROUNDS: PresetBackground[] = [
   {
     id: "glacier-studio",
-    label: "Glacier Studio (Default)",
+    label: "Professional Studio",
+    imageUrl: "/backgrounds/professional-studio.jpg",
     accentColor: "#10b981",
     dataUrl: makeSvgDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
@@ -70,7 +119,8 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
   },
   {
     id: "modern-office",
-    label: "Modern Glass Office",
+    label: "Corporate Office",
+    imageUrl: "/backgrounds/corporate-office.jpg",
     accentColor: "#38bdf8",
     dataUrl: makeSvgDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
@@ -97,8 +147,38 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
     `),
   },
   {
+    id: "corporate-trustgrid",
+    label: "Neutral Background",
+    imageUrl: "/backgrounds/neutral-background.jpg",
+    accentColor: "#64748b",
+    dataUrl: makeSvgDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+        <defs>
+          <linearGradient id="corpBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f172a"/>
+            <stop offset="55%" stop-color="#1e293b"/>
+            <stop offset="100%" stop-color="#1e3a5f"/>
+          </linearGradient>
+          <radialGradient id="corpGlow" cx="78%" cy="22%" r="55%">
+            <stop offset="0%" stop-color="#d9a74a" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#d9a74a" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1920" height="1080" fill="url(#corpBg)"/>
+        <rect width="1920" height="1080" fill="url(#corpGlow)"/>
+        <rect x="0" y="0" width="1920" height="12" fill="#d9a74a" fill-opacity="0.7"/>
+        <g stroke="#94a3b8" stroke-opacity="0.1" stroke-width="1.5" fill="none">
+          <line x1="120" y1="0" x2="120" y2="1080"/>
+          <line x1="1800" y1="0" x2="1800" y2="1080"/>
+          <rect x="1340" y="130" width="420" height="240" rx="18"/>
+        </g>
+      </svg>
+    `),
+  },
+  {
     id: "minimal-desk",
-    label: "Warm Minimalist",
+    label: "Home Office",
+    imageUrl: "/backgrounds/home-office.jpg",
     accentColor: "#f59e0b",
     dataUrl: makeSvgDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
@@ -606,11 +686,12 @@ export function drawLowerThirdOverlay(
   const subtitle = overlay.subtitle.trim();
   if (!name && !subtitle) return;
 
-  const scale = canvasW / 1280;
+  const sizeMultiplier = overlay.size === "sm" ? 0.82 : overlay.size === "lg" ? 1.22 : 1;
+  const scale = (canvasW / 1280) * sizeMultiplier;
   const padX = Math.round(20 * scale);
   const padY = Math.round(12 * scale);
-  const marginX = Math.round(32 * scale);
-  const marginBottom = Math.round(30 * scale);
+  const marginX = Math.round(32 * (canvasW / 1280));
+  const marginY = Math.round(30 * (canvasW / 1280));
 
   const nameFontSize = Math.max(12, Math.round(24 * scale));
   const subFontSize = Math.max(10, Math.round(14 * scale));
@@ -631,8 +712,9 @@ export function drawLowerThirdOverlay(
   );
   const boxH = Math.ceil(padY * 2 + nameFontSize + (subtitle ? subFontSize + lineGap : 0));
 
-  const x = marginX;
-  const y = canvasH - marginBottom - boxH;
+  const pos = overlay.position || "bottom-left";
+  const x = pos.endsWith("right") ? canvasW - marginX - boxW : marginX;
+  const y = pos.startsWith("top") ? marginY : canvasH - marginY - boxH;
   const radius =
     overlay.style === "glass-pill"
       ? Math.round(boxH / 2)
@@ -727,4 +809,66 @@ export function drawLowerThirdOverlay(
   }
 
   ctx.restore();
+}
+
+/**
+ * Draws Logo Overlay and Brand Watermark onto the exported video canvas.
+ */
+export function drawBrandingOverlay(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  branding: BrandingOverlaySettings,
+  logoImg?: HTMLImageElement | null,
+): void {
+  const sizeMultiplier = branding.size === "sm" ? 0.8 : branding.size === "lg" ? 1.25 : 1;
+  const scale = (canvasW / 1280) * sizeMultiplier;
+  const margin = Math.round(28 * (canvasW / 1280));
+
+  if (branding.logoEnabled) {
+    ctx.save();
+    const boxH = Math.round(44 * scale);
+    const padX = Math.round(14 * scale);
+    const fontSize = Math.max(11, Math.round(16 * scale));
+    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const label = branding.logoText.trim() || "TRUSTGRID";
+    const textW = ctx.measureText(label).width;
+    const imgSize =
+      logoImg && logoImg.complete && logoImg.naturalWidth > 0 ? Math.round(28 * scale) : 0;
+    const boxW = Math.round(padX * 2 + textW + (imgSize ? imgSize + 8 * scale : 0));
+
+    const x = branding.position.endsWith("right") ? canvasW - margin - boxW : margin;
+    const y = branding.position.startsWith("top") ? margin : canvasH - margin - boxH;
+
+    ctx.fillStyle = "rgba(10, 15, 24, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, boxW, boxH, Math.round(10 * scale));
+    ctx.fill();
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.5)";
+    ctx.lineWidth = Math.max(1, scale);
+    ctx.stroke();
+
+    let textX = x + padX;
+    if (imgSize && logoImg) {
+      ctx.drawImage(logoImg, x + padX, y + (boxH - imgSize) / 2, imgSize, imgSize);
+      textX += imgSize + Math.round(8 * scale);
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, textX, y + boxH / 2);
+    ctx.restore();
+  }
+
+  const wm = branding.watermarkText.trim();
+  if (wm) {
+    ctx.save();
+    const wmFont = Math.max(12, Math.round(18 * scale));
+    ctx.font = `700 ${wmFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.globalAlpha = Math.max(0.08, Math.min(0.9, branding.watermarkOpacity));
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "bottom";
+    const w = ctx.measureText(wm).width;
+    ctx.fillText(wm, canvasW - margin - w, canvasH - Math.round(18 * (canvasW / 1280)));
+    ctx.restore();
+  }
 }

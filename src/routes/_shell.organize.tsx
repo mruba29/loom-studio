@@ -28,7 +28,7 @@ import { formatDuration, type Video } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/organize")({
   head: () => ({
     meta: [
-      { title: "Video Organization & Channels — Loom Studio" },
+      { title: "Video Organization & Channels — TRUSTGRID" },
       {
         name: "description",
         content: "Organize videos with nested folders, channels, groups, categories, and tags.",

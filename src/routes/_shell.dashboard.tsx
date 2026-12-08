@@ -27,7 +27,7 @@ import { filterAndSort } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/dashboard")({
   head: () => ({
     meta: [
-      { title: "Dashboard — Loom Studio CMS" },
+      { title: "Dashboard — TRUSTGRID" },
       {
         name: "description",
         content: "Overview of your recordings, stats, and CMS platform tools.",
@@ -186,24 +186,50 @@ function DashboardPage() {
       {/* Welcome Banner */}
       <section className="relative overflow-hidden rounded-3xl bg-brand-gradient p-6 text-primary-foreground shadow-glow sm:p-8 lg:p-10">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-md">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                Active Role: <strong className="capitalize">{currentRole}</strong>
-              </span>
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-xl bg-white/95 p-1.5 shadow-sm">
+                <img
+                  src="/rit-logo.png"
+                  alt="Ramco Institute of Technology"
+                  className="h-9 w-auto object-contain"
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-sm font-black tracking-wider text-white">TRUSTGRID</span>
+                <span className="text-xs font-semibold text-amber-200">
+                  AI SDE/FDE Internship 2028 G3
+                </span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur-md">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                <span>
+                  {user?.userCategory === "organization" && user?.organization
+                    ? `${user.organization} (${currentRole.replace("_", " ")})`
+                    : user?.userCategory === "direct_user"
+                      ? "Direct Personal Workspace"
+                      : "Platform Role"}
+                  : <strong className="capitalize">{currentRole.replace("_", " ")}</strong>
+                </span>
+              </div>
             </div>
             <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
               Welcome back, {user?.name.split(" ")[0] ?? "Ruba"}!
             </h1>
             <p className="text-primary-foreground/80 text-sm sm:text-base leading-relaxed">
-              Capture high-fidelity screen and camera recordings, upload local videos to CMS
-              storage, and review platform moderation queues.
+              {user?.userCategory === "organization"
+                ? `Isolated organization workspace for ${user.organization || "your team"}. Record videos, manage enrolled members, and view team analytics.`
+                : user?.userCategory === "direct_user"
+                  ? "Your Personal Dashboard — record screen/camera videos, manage your personal media library, merge clips, and track personal analytics."
+                  : "Capture high-fidelity screen and camera recordings, manage organizations & subscriptions, and review platform moderation queues."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {(currentRole === "admin" || currentRole === "creator") && (
+            {(currentRole === "super_admin" ||
+              currentRole === "org_admin" ||
+              currentRole === "admin" ||
+              currentRole === "creator") && (
               <>
                 <Link
                   to="/record"

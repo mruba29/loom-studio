@@ -16,7 +16,7 @@ import { useVideos } from "@/lib/video-store";
 export const Route = createFileRoute("/_shell/notifications")({
   head: () => ({
     meta: [
-      { title: "Notifications — Loom Studio" },
+      { title: "Notifications — TRUSTGRID" },
       {
         name: "description",
         content: "Stay up to date on comments, video processing jobs, and team activity.",

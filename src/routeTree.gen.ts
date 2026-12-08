@@ -15,7 +15,10 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ShellDashboardRouteImport } from './routes/_shell.dashboard'
+import { Route as ShellEditorRouteImport } from './routes/_shell.editor'
+import { Route as ShellEnterpriseRouteImport } from './routes/_shell.enterprise'
 import { Route as ShellFavoritesRouteImport } from './routes/_shell.favorites'
+import { Route as ShellGenerateRouteImport } from './routes/_shell.generate'
 import { Route as ShellMergeRouteImport } from './routes/_shell.merge'
 import { Route as ShellNotificationsRouteImport } from './routes/_shell.notifications'
 import { Route as ShellOrganizeRouteImport } from './routes/_shell.organize'
@@ -62,9 +65,24 @@ const ShellDashboardRoute = ShellDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellEditorRoute = ShellEditorRouteImport.update({
+  id: '/editor',
+  path: '/editor',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellEnterpriseRoute = ShellEnterpriseRouteImport.update({
+  id: '/enterprise',
+  path: '/enterprise',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellFavoritesRoute = ShellFavoritesRouteImport.update({
   id: '/favorites',
   path: '/favorites',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellGenerateRoute = ShellGenerateRouteImport.update({
+  id: '/generate',
+  path: '/generate',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellMergeRoute = ShellMergeRouteImport.update({
@@ -154,7 +172,10 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/dashboard': typeof ShellDashboardRoute
+  '/editor': typeof ShellEditorRoute
+  '/enterprise': typeof ShellEnterpriseRoute
   '/favorites': typeof ShellFavoritesRoute
+  '/generate': typeof ShellGenerateRoute
   '/merge': typeof ShellMergeRoute
   '/notifications': typeof ShellNotificationsRoute
   '/organize': typeof ShellOrganizeRoute
@@ -178,7 +199,10 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/dashboard': typeof ShellDashboardRoute
+  '/editor': typeof ShellEditorRoute
+  '/enterprise': typeof ShellEnterpriseRoute
   '/favorites': typeof ShellFavoritesRoute
+  '/generate': typeof ShellGenerateRoute
   '/merge': typeof ShellMergeRoute
   '/notifications': typeof ShellNotificationsRoute
   '/organize': typeof ShellOrganizeRoute
@@ -204,7 +228,10 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/_shell/dashboard': typeof ShellDashboardRoute
+  '/_shell/editor': typeof ShellEditorRoute
+  '/_shell/enterprise': typeof ShellEnterpriseRoute
   '/_shell/favorites': typeof ShellFavoritesRoute
+  '/_shell/generate': typeof ShellGenerateRoute
   '/_shell/merge': typeof ShellMergeRoute
   '/_shell/notifications': typeof ShellNotificationsRoute
   '/_shell/organize': typeof ShellOrganizeRoute
@@ -230,7 +257,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dashboard'
+    | '/editor'
+    | '/enterprise'
     | '/favorites'
+    | '/generate'
     | '/merge'
     | '/notifications'
     | '/organize'
@@ -254,7 +284,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/dashboard'
+    | '/editor'
+    | '/enterprise'
     | '/favorites'
+    | '/generate'
     | '/merge'
     | '/notifications'
     | '/organize'
@@ -279,7 +312,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/_shell/dashboard'
+    | '/_shell/editor'
+    | '/_shell/enterprise'
     | '/_shell/favorites'
+    | '/_shell/generate'
     | '/_shell/merge'
     | '/_shell/notifications'
     | '/_shell/organize'
@@ -350,11 +386,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellDashboardRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/editor': {
+      id: '/_shell/editor'
+      path: '/editor'
+      fullPath: '/editor'
+      preLoaderRoute: typeof ShellEditorRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/enterprise': {
+      id: '/_shell/enterprise'
+      path: '/enterprise'
+      fullPath: '/enterprise'
+      preLoaderRoute: typeof ShellEnterpriseRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/favorites': {
       id: '/_shell/favorites'
       path: '/favorites'
       fullPath: '/favorites'
       preLoaderRoute: typeof ShellFavoritesRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/generate': {
+      id: '/_shell/generate'
+      path: '/generate'
+      fullPath: '/generate'
+      preLoaderRoute: typeof ShellGenerateRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/merge': {
@@ -485,7 +542,10 @@ const ShellVideosVideoIdRouteWithChildren =
 
 interface ShellRouteChildren {
   ShellDashboardRoute: typeof ShellDashboardRoute
+  ShellEditorRoute: typeof ShellEditorRoute
+  ShellEnterpriseRoute: typeof ShellEnterpriseRoute
   ShellFavoritesRoute: typeof ShellFavoritesRoute
+  ShellGenerateRoute: typeof ShellGenerateRoute
   ShellMergeRoute: typeof ShellMergeRoute
   ShellNotificationsRoute: typeof ShellNotificationsRoute
   ShellOrganizeRoute: typeof ShellOrganizeRoute
@@ -505,7 +565,10 @@ interface ShellRouteChildren {
 
 const ShellRouteChildren: ShellRouteChildren = {
   ShellDashboardRoute: ShellDashboardRoute,
+  ShellEditorRoute: ShellEditorRoute,
+  ShellEnterpriseRoute: ShellEnterpriseRoute,
   ShellFavoritesRoute: ShellFavoritesRoute,
+  ShellGenerateRoute: ShellGenerateRoute,
   ShellMergeRoute: ShellMergeRoute,
   ShellNotificationsRoute: ShellNotificationsRoute,
   ShellOrganizeRoute: ShellOrganizeRoute,

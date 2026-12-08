@@ -51,6 +51,7 @@ export type RegisterPayload = {
   password: string;
   confirmPassword: string;
   role: UserRole;
+  accountCategory?: "direct_user" | "organization" | undefined;
 };
 
 export type AuthActionResult = {
@@ -132,8 +133,9 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
     name: "Ruba",
     email: "alex@example.com",
     role: "admin",
+    userCategory: "super_admin",
     phone: "",
-    organization: "Loom Studio Workspace",
+    organization: "TRUSTGRID Workspace",
     designation: "Product & Engineering Lead",
     title: "Product & Engineering Lead",
     timezone: "America/Los_Angeles (PST)",
@@ -629,7 +631,7 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
       name,
       email,
       role,
-      organization: "Loom Studio Workspace",
+      organization: "TRUSTGRID Workspace",
       designation: designationMap[role],
       title: designationMap[role],
     });

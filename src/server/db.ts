@@ -119,6 +119,7 @@ export function listVideos(filters?: {
   status?: string | undefined;
   visibility?: string | undefined;
   authorId?: string | undefined;
+  organizationId?: string | undefined;
 }): VideoRecord[] {
   loadDb();
   let result = [...memoryVideos];
@@ -146,6 +147,10 @@ export function listVideos(filters?: {
 
   if (filters?.authorId) {
     result = result.filter((v) => v.ownerId === filters.authorId);
+  }
+
+  if (filters?.organizationId) {
+    result = result.filter((v) => v.organizationId === filters.organizationId);
   }
 
   // Sort newest first
@@ -199,8 +204,9 @@ export function deleteVideo(id: string): boolean {
   return deleted;
 }
 
-export function getCmsDashboardStats(): CmsDashboardStats {
+export function getCmsDashboardStats(videosOverride?: VideoRecord[]): CmsDashboardStats {
   loadDb();
+  const source = videosOverride ?? memoryVideos;
   let totalViews = 0;
   let totalDurationSec = 0;
   let publishedVideos = 0;
@@ -210,7 +216,7 @@ export function getCmsDashboardStats(): CmsDashboardStats {
   let draftVideos = 0;
   let storageUsedBytes = 0;
 
-  for (const v of memoryVideos) {
+  for (const v of source) {
     totalViews += v.views || 0;
     totalDurationSec += v.durationSec || 0;
     storageUsedBytes += v.fileSize || 0;
@@ -238,7 +244,7 @@ export function getCmsDashboardStats(): CmsDashboardStats {
   }
 
   return {
-    totalVideos: memoryVideos.length,
+    totalVideos: source.length,
     publishedVideos,
     processingVideos,
     needsReviewVideos,

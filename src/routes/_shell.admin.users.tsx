@@ -18,7 +18,7 @@ import type { UserRole, UserManagementItem } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/admin/users")({
   head: () => ({
     meta: [
-      { title: "User Management — Loom Studio" },
+      { title: "User Management — TRUSTGRID" },
       {
         name: "description",
         content: "Manage workspace members, roles, permissions, and account statuses.",

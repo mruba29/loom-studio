@@ -30,7 +30,7 @@ import { formatDuration } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/merge")({
   head: () => ({
     meta: [
-      { title: "Video Merge Utility — Loom Studio" },
+      { title: "Video Merge Utility — TRUSTGRID" },
       {
         name: "description",
         content: "Combine multiple videos into one playable recording and save to CMS.",

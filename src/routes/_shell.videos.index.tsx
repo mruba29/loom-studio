@@ -22,7 +22,7 @@ import { StatusBadge } from "./_shell.admin.videos";
 export const Route = createFileRoute("/_shell/videos/")({
   head: () => ({
     meta: [
-      { title: "My Videos — Loom Studio" },
+      { title: "My Videos — TRUSTGRID" },
       {
         name: "description",
         content: "Search, filter, organize, and manage your library of video recordings.",

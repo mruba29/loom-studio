@@ -35,7 +35,7 @@ import { EmptyState } from "@/components/video-card";
 export const Route = createFileRoute("/_shell/videos/$videoId")({
   head: () => ({
     meta: [
-      { title: "Watch Video — Loom Studio" },
+      { title: "Watch Video — TRUSTGRID" },
       { name: "description", content: "Watch, share, and collaborate with async video messages." },
     ],
   }),
@@ -44,8 +44,13 @@ export const Route = createFileRoute("/_shell/videos/$videoId")({
 
 function VideoPlayerPage() {
   const { videoId } = Route.useParams();
-  const { videos, toggleFavorite, remove, addComment, user } = useVideos();
+  const { videos, toggleFavorite, remove, addComment, user, loading: storeLoading } = useVideos();
   const nav = useNavigate();
+
+  const [fetchedVideo, setFetchedVideo] = useState<(typeof videos)[number] | null>(null);
+  const [fetchState, setFetchState] = useState<"idle" | "loading" | "forbidden" | "not_found">(
+    "idle",
+  );
 
   const [copied, setCopied] = useState(false);
   const [embedCopied, setEmbedCopied] = useState(false);
@@ -91,8 +96,48 @@ function VideoPlayerPage() {
   });
   const [userReacted, setUserReacted] = useState<{ [key: string]: boolean }>({});
 
-  const video = videos.find((v) => v.id === videoId);
+  const video = videos.find((v) => v.id === videoId) || fetchedVideo;
   const realVideoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (!videoId || videos.some((v) => v.id === videoId) || storeLoading) return;
+    let cancelled = false;
+    setFetchState("loading");
+    fetch(`/api/videos/${encodeURIComponent(videoId)}`, {
+      credentials: "include",
+      headers: user?.id ? { "x-user-id": user.id } : {},
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 403) {
+          setFetchState("forbidden");
+          return;
+        }
+        if (!res.ok) {
+          setFetchState("not_found");
+          return;
+        }
+        const data = (await res.json()) as {
+          video?: (typeof videos)[number];
+          playbackUrl?: string;
+        };
+        if (data.video) {
+          setFetchedVideo({
+            ...data.video,
+            playbackUrl: data.playbackUrl || data.video.playbackUrl,
+          });
+          setFetchState("idle");
+        } else {
+          setFetchState("not_found");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFetchState("not_found");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [videoId, videos, storeLoading, user?.id]);
 
   const fetchTranscriptStatus = useCallback(async () => {
     if (!videoId) return;
@@ -168,10 +213,31 @@ function VideoPlayerPage() {
   };
 
   if (!video) {
+    if (storeLoading || fetchState === "loading") {
+      return (
+        <div className="flex items-center justify-center py-20 text-sm text-muted-foreground gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Loading video…</span>
+        </div>
+      );
+    }
+    if (fetchState === "forbidden") {
+      return (
+        <EmptyState
+          title="Private or Restricted Video"
+          text="This video is private and can only be viewed by its owner or authorized administrators."
+          action={
+            <Link to="/login" className="btn btn-primary">
+              Sign In to View
+            </Link>
+          }
+        />
+      );
+    }
     return (
       <EmptyState
         title="Video not found"
-        text="This video may have been deleted, or it was an in-memory session recording from a previous page session."
+        text="This video may have been deleted, or the link is no longer available."
         action={
           <Link to="/videos" className="btn btn-primary">
             Back to My Videos
@@ -276,6 +342,15 @@ function VideoPlayerPage() {
             <span>{video.favorite ? "Favorited" : "Favorite"}</span>
           </button>
 
+          <button onClick={copyLink} className="btn btn-outline py-1.5 px-3 text-xs font-semibold">
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" />
+            )}
+            <span>{copied ? "URL Copied!" : "Copy URL"}</span>
+          </button>
+
           <button
             onClick={() => setShareModalOpen(true)}
             className="btn btn-primary py-1.5 px-3 text-xs font-semibold shadow-glow"
@@ -310,6 +385,7 @@ function VideoPlayerPage() {
           <div className="relative aspect-video w-full overflow-hidden rounded-3xl border bg-black shadow-2xl flex flex-col justify-between group">
             {!video.visibility ||
             video.visibility !== "private" ||
+            user?.role === "super_admin" ||
             user?.role === "admin" ||
             video.ownerId === user?.id ||
             video.author?.id === user?.id ? (

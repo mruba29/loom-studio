@@ -27,8 +27,12 @@ import {
   Upload,
   UserCheck,
   BookmarkCheck,
+  ScrollText,
+  Shirt,
+  Stamp,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { FloatingTeleprompter } from "@/components/teleprompter";
 import {
   DEFAULT_PIP_LAYOUT,
   useRecorder,
@@ -36,9 +40,13 @@ import {
   type SourceMode,
 } from "@/lib/use-recorder";
 import {
+  ATTIRE_PRESETS,
   PRESET_BACKGROUNDS,
+  type AttirePreset,
   type BackgroundMode,
   type NameOverlayStyle,
+  type OverlayPosition,
+  type OverlaySize,
 } from "@/lib/studio-effects";
 import { useVideos } from "@/lib/video-store";
 import { formatDuration } from "@/lib/videos";
@@ -46,11 +54,11 @@ import { formatDuration } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/record")({
   head: () => ({
     meta: [
-      { title: "Recording Studio — Loom Studio" },
+      { title: "Recording Studio — TRUSTGRID" },
       {
         name: "description",
         content:
-          "VideoZoom-style browser screen and camera recorder with virtual backgrounds and name overlays.",
+          "TRUSTGRID AI SDE/FDE Internship 2028 G3 — Screen and camera recording studio with live virtual backgrounds and presenter overlays.",
       },
     ],
   }),
@@ -113,6 +121,7 @@ function StudioPage() {
   const [countdownVal, setCountdownVal] = useState<number | null>(null);
   const [camAutoAttempted, setCamAutoAttempted] = useState(false);
   const [editedOverlayName, setEditedOverlayName] = useState(false);
+  const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [savedDefaultToast, setSavedDefaultToast] = useState(false);
   const [bgUploadError, setBgUploadError] = useState<string | null>(null);
 
@@ -372,7 +381,7 @@ function StudioPage() {
         r.result.blob,
         {
           title: title.trim() || "Untitled recording",
-          description: description.trim() || "Recorded with Loom Studio VideoZoom recorder.",
+          description: description.trim() || "Recorded with TRUSTGRID Studio.",
           category,
           durationSec: r.result.durationSec,
           visibility,
@@ -450,20 +459,49 @@ function StudioPage() {
 
   return (
     <div className="space-y-6">
-      {/* Studio Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight sm:text-3xl text-foreground">
-            VideoZoom Recording Studio
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Record Full Screen Video, Camera Only, or Presentation Mode with live virtual
-            backgrounds and presenter overlays.
-          </p>
+      {/* Studio Header with TRUSTGRID & Ramco Institute of Technology Branding */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-3xl border bg-card p-5 shadow-card">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="rounded-xl border bg-white p-1.5 shadow-xs shrink-0">
+            <img
+              src="/rit-logo.png"
+              alt="Ramco Institute of Technology"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-black tracking-wider text-primary uppercase">
+                TRUSTGRID
+              </span>
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                AI SDE/FDE Internship 2028 G3
+              </span>
+            </div>
+            <h1 className="text-xl font-black tracking-tight sm:text-2xl text-foreground mt-0.5">
+              TRUSTGRID Recording Studio
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+              Record Full Screen, Camera Only, or Presentation Mode with live virtual backgrounds
+              and presenter overlays.
+            </p>
+          </div>
         </div>
 
         {/* Hardware & Permission Badges */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTeleprompterOpen((o) => !o)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
+              teleprompterOpen
+                ? "border-primary bg-primary text-primary-foreground"
+                : "bg-card hover:bg-muted"
+            }`}
+          >
+            <ScrollText className="h-3.5 w-3.5" />
+            Teleprompter
+          </button>
           <div className="flex items-center gap-1.5 rounded-xl border bg-card px-2.5 py-1 text-xs font-semibold shadow-xs">
             <span
               className={`h-2 w-2 rounded-full ${
@@ -838,10 +876,11 @@ function StudioPage() {
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    Video Background Settings
+                    Virtual Background Studio
                   </h2>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Applied live to your camera and baked directly into the exported video.
+                    Preview live before recording — applied seamlessly to your webcam feed and baked
+                    into the exported video.
                   </p>
                 </div>
 
@@ -867,28 +906,84 @@ function StudioPage() {
                 </div>
               </div>
 
-              {/* 5 Background Mode Selector Buttons */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {/* Quick 7-Option Virtual Background Selection Panel */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                 {(
                   [
-                    { id: "original", label: "Original" },
-                    { id: "default", label: "Default" },
-                    { id: "preset", label: "Presets" },
-                    { id: "custom", label: "Custom Image" },
-                    { id: "blur", label: "Blur" },
+                    {
+                      id: "original",
+                      label: "Original",
+                      mode: "original" as BackgroundMode,
+                      presetId: undefined,
+                    },
+                    {
+                      id: "blur",
+                      label: "Blur",
+                      mode: "blur" as BackgroundMode,
+                      presetId: undefined,
+                    },
+                    {
+                      id: "modern-office",
+                      label: "Corporate Office",
+                      mode: "preset" as BackgroundMode,
+                      presetId: "modern-office",
+                    },
+                    {
+                      id: "minimal-desk",
+                      label: "Home Office",
+                      mode: "preset" as BackgroundMode,
+                      presetId: "minimal-desk",
+                    },
+                    {
+                      id: "glacier-studio",
+                      label: "Professional Studio",
+                      mode: "preset" as BackgroundMode,
+                      presetId: "glacier-studio",
+                    },
+                    {
+                      id: "corporate-trustgrid",
+                      label: "Neutral",
+                      mode: "preset" as BackgroundMode,
+                      presetId: "corporate-trustgrid",
+                    },
+                    {
+                      id: "custom",
+                      label: "Custom Upload",
+                      mode: "custom" as BackgroundMode,
+                      presetId: undefined,
+                    },
                   ] as const
                 ).map((opt) => {
-                  const active = r.backgroundSettings.mode === opt.id;
-                  const disabled = opt.id === "blur" && !r.capabilities.blurSupported;
+                  const active =
+                    opt.mode === "preset"
+                      ? r.backgroundSettings.mode === "preset" &&
+                        r.backgroundSettings.presetId === opt.presetId
+                      : r.backgroundSettings.mode === opt.mode;
+                  const disabled = opt.mode === "blur" && !r.capabilities.blurSupported;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       disabled={disabled}
-                      onClick={() => handleSelectBackgroundMode(opt.id)}
+                      onClick={() => {
+                        setBgUploadError(null);
+                        if (opt.mode === "custom" && !r.backgroundSettings.customImageUrl) {
+                          bgFileInputRef.current?.click();
+                          return;
+                        }
+                        if (opt.mode === "preset" && opt.presetId) {
+                          r.setBackgroundSettings((prev) => ({
+                            ...prev,
+                            mode: "preset",
+                            presetId: opt.presetId,
+                          }));
+                          return;
+                        }
+                        handleSelectBackgroundMode(opt.mode);
+                      }}
                       className={`rounded-xl border px-3 py-2 text-xs font-bold transition disabled:opacity-40 ${
                         active
-                          ? "border-primary bg-primary/10 text-primary shadow-xs"
+                          ? "border-primary bg-primary/10 text-primary shadow-xs ring-1 ring-primary/30"
                           : "hover:bg-muted text-foreground"
                       }`}
                     >
@@ -904,8 +999,8 @@ function StudioPage() {
                 <div className="space-y-2">
                   <p className="text-[11px] font-semibold text-muted-foreground">
                     {r.backgroundSettings.mode === "default"
-                      ? `Default background (${r.backgroundSettings.defaultMode === "custom" ? r.backgroundSettings.defaultCustomImageName || "Custom" : PRESET_BACKGROUNDS.find((p) => p.id === r.backgroundSettings.defaultPresetId)?.label || "Glacier Studio"}) is automatically applied when recording starts.`
-                      : "Select a preset studio background:"}
+                      ? `Default background (${r.backgroundSettings.defaultMode === "custom" ? r.backgroundSettings.defaultCustomImageName || "Custom" : PRESET_BACKGROUNDS.find((p) => p.id === r.backgroundSettings.defaultPresetId)?.label || "Modern Studio"}) is automatically applied when recording starts.`
+                      : "Or choose from all studio background themes:"}
                   </p>
                   {r.backgroundSettings.mode === "preset" && (
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -929,7 +1024,7 @@ function StudioPage() {
                             }`}
                           >
                             <img
-                              src={preset.dataUrl}
+                              src={preset.imageUrl || preset.dataUrl}
                               alt={preset.label}
                               className="aspect-video w-full object-cover"
                             />
@@ -1185,8 +1280,182 @@ function StudioPage() {
                         ))}
                       </div>
                     </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Position
+                        </span>
+                        <select
+                          value={r.nameOverlay.position || "bottom-left"}
+                          onChange={(e) =>
+                            r.setNameOverlay((prev) => ({
+                              ...prev,
+                              position: e.target.value as OverlayPosition,
+                            }))
+                          }
+                          className="input-field py-1 text-[11px]"
+                        >
+                          <option value="bottom-left">Bottom Left</option>
+                          <option value="bottom-right">Bottom Right</option>
+                          <option value="top-left">Top Left</option>
+                          <option value="top-right">Top Right</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-medium text-muted-foreground">Size</span>
+                        <select
+                          value={r.nameOverlay.size || "md"}
+                          onChange={(e) =>
+                            r.setNameOverlay((prev) => ({
+                              ...prev,
+                              size: e.target.value as OverlaySize,
+                            }))
+                          }
+                          className="input-field py-1 text-[11px]"
+                        >
+                          <option value="sm">Compact</option>
+                          <option value="md">Medium</option>
+                          <option value="lg">Large</option>
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 )}
+
+                {/* Module E: Logo & Brand Watermark Overlay */}
+                <div className="space-y-2.5 border-t pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Stamp className="h-3.5 w-3.5 text-primary" />
+                      Logo & Watermark
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={r.brandingOverlay.logoEnabled}
+                      onChange={(e) =>
+                        r.setBrandingOverlay((prev) => ({
+                          ...prev,
+                          logoEnabled: e.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 accent-emerald-600 rounded"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Brand label"
+                      value={r.brandingOverlay.logoText}
+                      onChange={(e) =>
+                        r.setBrandingOverlay((prev) => ({ ...prev, logoText: e.target.value }))
+                      }
+                      className="input-field py-1 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Watermark text"
+                      value={r.brandingOverlay.watermarkText}
+                      onChange={(e) =>
+                        r.setBrandingOverlay((prev) => ({ ...prev, watermarkText: e.target.value }))
+                      }
+                      className="input-field py-1 text-[11px]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="Logo position"
+                      value={r.brandingOverlay.position}
+                      onChange={(e) =>
+                        r.setBrandingOverlay((prev) => ({
+                          ...prev,
+                          position: e.target.value as OverlayPosition,
+                        }))
+                      }
+                      className="input-field py-1 text-[11px]"
+                    >
+                      <option value="top-right">Top Right</option>
+                      <option value="top-left">Top Left</option>
+                      <option value="bottom-right">Bottom Right</option>
+                      <option value="bottom-left">Bottom Left</option>
+                    </select>
+                    <label className="btn btn-outline py-1 text-[11px] cursor-pointer text-center">
+                      Upload Logo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              r.setBrandingOverlay((prev) => ({
+                                ...prev,
+                                logoEnabled: true,
+                                logoImageUrl: reader.result as string,
+                              }));
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Module D: Authorized AI-Avatar Attire Settings */}
+                <div className="space-y-2 border-t pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Shirt className="h-3.5 w-3.5 text-primary" />
+                      AI Avatar Attire
+                    </span>
+                    <label className="flex items-center gap-1 text-[10px] font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={r.attireSettings.consentVerified}
+                        onChange={(e) =>
+                          r.setAttireSettings((prev) => ({
+                            ...prev,
+                            consentVerified: e.target.checked,
+                          }))
+                        }
+                        className="accent-emerald-600"
+                      />
+                      Consent Approved
+                    </label>
+                  </div>
+                  <select
+                    aria-label="AI Avatar attire preset"
+                    value={r.attireSettings.preset}
+                    onChange={(e) =>
+                      r.setAttireSettings((prev) => ({
+                        ...prev,
+                        preset: e.target.value as AttirePreset,
+                      }))
+                    }
+                    className="input-field py-1.5 text-xs"
+                  >
+                    {ATTIRE_PRESETS.map((ap) => (
+                      <option key={ap.id} value={ap.id}>
+                        {ap.label} — {ap.description}
+                      </option>
+                    ))}
+                  </select>
+                  {r.attireSettings.preset === "custom" && (
+                    <input
+                      type="text"
+                      placeholder="Custom approved attire name"
+                      value={r.attireSettings.customLabel}
+                      onChange={(e) =>
+                        r.setAttireSettings((prev) => ({ ...prev, customLabel: e.target.value }))
+                      }
+                      className="input-field py-1 text-xs"
+                    />
+                  )}
+                </div>
               </div>
             )}
 
@@ -1477,6 +1746,8 @@ function StudioPage() {
           </div>
         </div>
       </div>
+
+      <FloatingTeleprompter open={teleprompterOpen} onClose={() => setTeleprompterOpen(false)} />
     </div>
   );
 }

@@ -6,13 +6,13 @@ export const Route = createFileRoute("/")({
   },
   head: () => ({
     meta: [
-      { title: "Loom Studio — Integrated Video Platform" },
+      { title: "TRUSTGRID — Integrated Video Platform" },
       {
         name: "description",
         content:
           "Record your screen and camera, collaborate with async video messages, and manage content.",
       },
-      { property: "og:title", content: "Loom Studio — Integrated Video Platform" },
+      { property: "og:title", content: "TRUSTGRID — Integrated Video Platform" },
       {
         property: "og:description",
         content:

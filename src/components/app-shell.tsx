@@ -29,6 +29,7 @@ import {
   Loader2,
   Folder,
   Combine,
+  Scissors,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo } from "./logo";
@@ -117,72 +118,47 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/dashboard",
       label: "Dashboard",
       icon: Home,
-      roles: ["admin", "creator", "moderator", "viewer"],
-    },
-    {
-      to: "/portal",
-      label: "Video Portal",
-      icon: Compass,
-      roles: ["admin", "creator", "moderator", "viewer"],
+      roles: ["super_admin", "org_admin", "admin", "creator", "moderator", "viewer"],
     },
     {
       to: "/record",
       label: "Recorder Studio",
       icon: Circle,
-      roles: ["admin", "creator"],
+      roles: ["super_admin", "org_admin", "admin", "creator"],
       badge: "Live",
     },
-    { to: "/videos", label: "My Videos", icon: Video, roles: ["admin", "creator"] },
     {
-      to: "/merge",
-      label: "Video Merge",
-      icon: Combine,
-      roles: ["admin", "creator"],
-    },
-    {
-      to: "/organize",
-      label: "Organize & Channels",
-      icon: Folder,
-      roles: ["admin", "creator", "moderator", "viewer"],
+      to: "/videos",
+      label: "My Videos (CMS)",
+      icon: Video,
+      roles: ["super_admin", "org_admin", "admin", "creator"],
     },
     {
       to: "/shared",
       label: "Shared Videos",
       icon: Share2,
-      roles: ["admin", "creator", "moderator", "viewer"],
+      roles: ["super_admin", "org_admin", "admin", "creator", "moderator", "viewer"],
     },
     {
       to: "/favorites",
       label: "Favorites",
       icon: Star,
-      roles: ["admin", "creator", "moderator", "viewer"],
-    },
-    {
-      to: "/notifications",
-      label: "Notifications",
-      icon: Bell,
-      roles: ["admin", "creator", "moderator", "viewer"],
-      count: unreadCount,
+      roles: ["super_admin", "org_admin", "admin", "creator", "moderator", "viewer"],
     },
   ];
 
   const adminNav = [
     {
-      to: "/admin/moderation",
-      label: "Review Queue",
-      icon: ShieldAlert,
-      roles: ["admin", "moderator"],
-      badge: "Queue",
+      to: "/admin/videos",
+      label: "Super Admin Videos",
+      icon: Clapperboard,
+      roles: ["super_admin", "org_admin", "admin"],
     },
-    { to: "/admin/users", label: "User Management", icon: Users, roles: ["admin"] },
-    { to: "/admin/videos", label: "Video Management", icon: Clapperboard, roles: ["admin"] },
-    { to: "/admin/jobs", label: "Processing Jobs", icon: Server, roles: ["admin"] },
-    { to: "/admin/roles", label: "Roles & Permissions", icon: KeyRound, roles: ["admin"] },
     {
-      to: "/admin/audit-logs",
-      label: "Reports & Audit Logs",
-      icon: FileText,
-      roles: ["admin", "moderator"],
+      to: "/admin/users",
+      label: "Registered Users",
+      icon: Users,
+      roles: ["super_admin", "admin"],
     },
   ];
 
@@ -190,6 +166,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const availableAdmin = adminNav.filter((item) => item.roles.includes(currentRole));
 
   const roleColors: Record<UserRole, string> = {
+    super_admin: "bg-purple-500/10 text-purple-700 border-purple-300 dark:text-purple-300",
+    org_admin: "bg-indigo-500/10 text-indigo-700 border-indigo-300 dark:text-indigo-300",
     admin: "bg-purple-500/10 text-purple-700 border-purple-300 dark:text-purple-300",
     creator: "bg-blue-500/10 text-blue-700 border-blue-300 dark:text-blue-300",
     moderator: "bg-amber-500/10 text-amber-700 border-amber-300 dark:text-amber-300",
@@ -199,7 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col gap-5 p-4 overflow-y-auto">
       <div className="flex items-center justify-between px-2">
-        <Logo />
+        <Logo showInternship />
         <button
           className="btn btn-ghost p-2 lg:hidden"
           onClick={() => setOpen(false)}
@@ -209,7 +187,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </div>
 
-      {(currentRole === "admin" || currentRole === "creator") && (
+      {(currentRole === "super_admin" ||
+        currentRole === "org_admin" ||
+        currentRole === "admin" ||
+        currentRole === "creator") && (
         <Link
           to="/record"
           onClick={() => setOpen(false)}
@@ -407,11 +388,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <div className="lg:hidden">
-              <Logo />
+              <Logo showInternship />
             </div>
-            <div className="hidden lg:flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="hidden lg:flex items-center gap-2.5 text-xs text-muted-foreground">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-semibold text-foreground">Loom Studio</span>
+              <span className="font-bold text-foreground tracking-tight">TRUSTGRID</span>
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                AI SDE/FDE Internship 2028 G3
+              </span>
               <span>·</span>
               <span className="capitalize font-medium text-primary">Role: {currentRole}</span>
             </div>
@@ -596,7 +580,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       Organization
                     </p>
                     <p className="font-bold text-foreground">
-                      {user.organization || "Loom Studio Workspace"}
+                      {user.organization || "TRUSTGRID Workspace"}
                     </p>
                   </div>
                 </div>

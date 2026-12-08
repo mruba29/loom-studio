@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isSupabaseConfigured, uploadToSupabaseStorage } from "./supabase";
 
 const STORAGE_DIR =
   process.env["VIDEO_STORAGE_DIR"] || path.join(process.cwd(), "data", "storage", "videos");
@@ -34,7 +35,8 @@ export function ensureStorageDir(): void {
 export async function saveVideoFile(
   storageKey: string,
   data: Buffer | Uint8Array | ArrayBuffer,
-): Promise<{ storageKey: string; size: number }> {
+  mimeType = "video/webm",
+): Promise<{ storageKey: string; size: number; supabaseBucket?: string }> {
   ensureStorageDir();
   const filePath = path.join(STORAGE_DIR, storageKey);
   const buffer = Buffer.isBuffer(data)
@@ -44,6 +46,14 @@ export async function saveVideoFile(
       : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 
   await fs.promises.writeFile(filePath, buffer);
+
+  if (isSupabaseConfigured()) {
+    const uploaded = await uploadToSupabaseStorage(storageKey, buffer, mimeType).catch(() => null);
+    if (uploaded?.uploaded) {
+      return { storageKey, size: buffer.length, supabaseBucket: uploaded.bucket };
+    }
+  }
+
   return {
     storageKey,
     size: buffer.length,

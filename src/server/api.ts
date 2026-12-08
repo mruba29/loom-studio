@@ -24,6 +24,7 @@ import {
 } from "./storage";
 import {
   getAuthenticatedUser,
+  getOptionalAuthenticatedUser,
   canEditVideo,
   canDeleteVideo,
   canViewVideo,
@@ -47,7 +48,12 @@ import {
   type SheetTabName,
 } from "./sheets";
 import { generateUniqueId, metadataRepository } from "./db-adapter";
-import type { VideoRecord, VideoStatus, VideoVisibility } from "./types";
+import { handleEnterpriseApiRequest } from "./enterprise-api";
+import { handleAiApiRequest } from "./ai-api";
+import { handleAnalyticsApiRequest } from "./analytics-api";
+import { canAccessOrganization, isSuperAdmin, recordActivityLog } from "./enterprise";
+import { isFfmpegAvailable, runServerFfmpegOperation } from "./editor-ffmpeg";
+import type { UserCategory, VideoRecord, VideoStatus, VideoVisibility } from "./types";
 
 function toSheetVideoPayload(v: VideoRecord) {
   return {
@@ -117,6 +123,15 @@ export async function handleApiRequest(request: Request): Promise<Response> {
   }
 
   try {
+    const enterpriseRes = await handleEnterpriseApiRequest(request, url, method);
+    if (enterpriseRes) return enterpriseRes;
+
+    const aiRes = await handleAiApiRequest(request, url, method);
+    if (aiRes) return aiRes;
+
+    const analyticsRes = await handleAnalyticsApiRequest(request, url, method);
+    if (analyticsRes) return analyticsRes;
+
     // 0A. POST /api/auth/register - Register new user with server-side validation, scrypt hash & Sheets sync
     if (pathname === "/api/auth/register" && method === "POST") {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -125,16 +140,38 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       const fullName = typeof body["name"] === "string" ? body["name"].trim() : "";
       const email = typeof body["email"] === "string" ? body["email"].trim().toLowerCase() : "";
       const phone = typeof body["phone"] === "string" ? body["phone"].trim() : "";
-      const organization =
+      const rawCategory =
+        body["accountCategory"] === "direct_user" || body["userCategory"] === "direct_user"
+          ? "direct_user"
+          : body["accountCategory"] === "organization" || body["userCategory"] === "organization"
+            ? "organization"
+            : null;
+      const organizationInput =
         typeof body["organization"] === "string" ? body["organization"].trim() : "";
-      const designation = typeof body["designation"] === "string" ? body["designation"].trim() : "";
+      const designationInput =
+        typeof body["designation"] === "string" ? body["designation"].trim() : "";
+      const organization =
+        rawCategory === "direct_user"
+          ? organizationInput || "Personal Workspace"
+          : organizationInput;
+      const designation =
+        rawCategory === "direct_user"
+          ? designationInput || "Independent Creator"
+          : designationInput;
       const password = typeof body["password"] === "string" ? body["password"] : "";
       const confirmPassword =
         typeof body["confirmPassword"] === "string" ? body["confirmPassword"] : "";
       const role =
         body["role"] === "viewer" || body["role"] === "creator" ? body["role"] : "creator";
 
-      if (!fullName || !email || !phone || !organization || !designation || !password) {
+      if (rawCategory === "direct_user") {
+        if (!fullName || !email || !phone || !password) {
+          return errorResponse(
+            "Full Name, Email ID, Phone Number, and Password are required.",
+            400,
+          );
+        }
+      } else if (!fullName || !email || !phone || !organization || !designation || !password) {
         return errorResponse(
           "All fields (Full Name, Email ID, Phone Number, Organization, Designation, and Password) are required.",
           400,
@@ -157,6 +194,12 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         return errorResponse("An account with this email address is already registered.", 409);
       }
 
+      const resolvedCategory: UserCategory =
+        rawCategory ??
+        (organization && organization.toLowerCase() !== "personal workspace"
+          ? "direct_user"
+          : "direct_user");
+
       const safeUser = createRegisteredUser({
         name: fullName,
         email,
@@ -164,7 +207,20 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         organization,
         designation,
         password,
-        role,
+        role: resolvedCategory === "direct_user" ? "creator" : role,
+        userCategory: resolvedCategory,
+      });
+
+      recordActivityLog({
+        userId: safeUser.id,
+        actorName: safeUser.name,
+        actorEmail: safeUser.email,
+        userCategory: safeUser.userCategory,
+        ...(safeUser.organizationId ? { organizationId: safeUser.organizationId } : {}),
+        action: "user.registered",
+        entityType: "Users",
+        entityId: safeUser.id,
+        details: `Registered ${safeUser.userCategory} account (${safeUser.email})`,
       });
 
       const sheetsResult = await syncUserToGoogleSheets("register", safeUser);
@@ -202,7 +258,26 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         return errorResponse("Invalid email address or password.", 401);
       }
 
+      if (existing.accountStatus === "suspended") {
+        return errorResponse(
+          "Your account has been suspended by an administrator. Contact your organization admin.",
+          403,
+        );
+      }
+
       const safeUser = toSafeUser(existing);
+      recordActivityLog({
+        userId: safeUser.id,
+        actorName: safeUser.name,
+        actorEmail: safeUser.email,
+        userCategory: safeUser.userCategory,
+        ...(safeUser.organizationId ? { organizationId: safeUser.organizationId } : {}),
+        action: "user.login",
+        entityType: "Users",
+        entityId: safeUser.id,
+        details: `Signed in (${safeUser.userCategory})`,
+      });
+
       const cookie = createSessionCookieHeader(safeUser.id, safeUser.role, request);
       return jsonResponse(
         {
@@ -286,7 +361,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         name: updates.name || sessionUser?.name || authUser.name,
         email: sessionUser?.email || authUser.email,
         phone: updates.phone ?? sessionUser?.phone ?? "",
-        organization: updates.organization ?? sessionUser?.organization ?? "Loom Studio Workspace",
+        organization: updates.organization ?? sessionUser?.organization ?? "TRUSTGRID Workspace",
         designation: updates.designation ?? sessionUser?.designation ?? "Team Member",
         role: (sessionUser?.role || authUser.role || "creator") as
           "admin" | "creator" | "moderator" | "viewer",
@@ -479,29 +554,46 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       }
     }
 
-    // 1. GET /api/stats - CMS platform metrics
+    // 1. GET /api/stats - Scoped CMS platform metrics
     if (pathname === "/api/stats" && method === "GET") {
-      const stats = getCmsDashboardStats();
-      return jsonResponse(stats);
+      const user = getAuthenticatedUser(request);
+      const scoped = isSuperAdmin(user)
+        ? listVideos()
+        : listVideos(
+            user.organizationId ? { organizationId: user.organizationId } : undefined,
+          ).filter((v) => canViewVideo(user, v));
+      return jsonResponse(getCmsDashboardStats(scoped));
     }
 
-    // 2. GET /api/videos - List videos + stats + signed playback URLs for viewable videos
+    // 2. GET /api/videos - List viewable videos (enforcing org isolation) + signed playback URLs
     if (pathname === "/api/videos" && method === "GET") {
       const user = getAuthenticatedUser(request);
       const search = url.searchParams.get("search") || undefined;
       const status = url.searchParams.get("status") || undefined;
       const visibility = url.searchParams.get("visibility") || undefined;
       const authorId = url.searchParams.get("authorId") || undefined;
+      const requestedOrgId = url.searchParams.get("organizationId") || undefined;
 
-      const videos = listVideos({ search, status, visibility, authorId }).map((v) => {
-        if (!canViewVideo(user, v)) return v;
-        const token = generateSignedPlaybackToken(v.id);
-        return {
-          ...v,
-          playbackUrl: `/api/videos/${v.id}/playback?token=${token}`,
-        };
-      });
-      const stats = getCmsDashboardStats();
+      if (requestedOrgId && !canAccessOrganization(user, requestedOrgId)) {
+        return errorResponse("Forbidden: Cross-organization video query denied.", 403);
+      }
+
+      const videos = listVideos({
+        search,
+        status,
+        visibility,
+        authorId,
+        organizationId: requestedOrgId,
+      })
+        .filter((v) => canViewVideo(user, v))
+        .map((v) => {
+          const token = generateSignedPlaybackToken(v.id);
+          return {
+            ...v,
+            playbackUrl: `/api/videos/${v.id}/playback?token=${token}`,
+          };
+        });
+      const stats = getCmsDashboardStats(videos);
       return jsonResponse({ videos, stats });
     }
 
@@ -528,6 +620,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         title: (body["title"] as string).trim(),
         description: typeof body["description"] === "string" ? body["description"].trim() : "",
         ownerId: user.id,
+        ...(user.organizationId ? { organizationId: user.organizationId } : {}),
         author: user,
         originalFilename:
           typeof body["originalFilename"] === "string" ? body["originalFilename"] : `${id}.webm`,
@@ -610,7 +703,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       const title =
         (formData.get("title") as string)?.trim() || originalFilename.replace(/\.[^/.]+$/, "");
       const description =
-        (formData.get("description") as string)?.trim() || "Uploaded to Loom Studio CMS";
+        (formData.get("description") as string)?.trim() || "Uploaded to TRUSTGRID";
       const category = (formData.get("category") as string)?.trim() || "Product Walkthroughs";
       const durationSec = parseInt((formData.get("durationSec") as string) || "0", 10);
       const visibility = ((formData.get("visibility") as string) || "public") as VideoVisibility;
@@ -634,6 +727,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         title,
         description,
         ownerId: user.id,
+        ...(user.organizationId ? { organizationId: user.organizationId } : {}),
         author: user,
         originalFilename,
         storageKey,
@@ -661,6 +755,17 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       };
 
       createVideo(record);
+      recordActivityLog({
+        userId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        userCategory: user.userCategory || "direct_user",
+        ...(record.organizationId ? { organizationId: record.organizationId } : {}),
+        action: "video.uploaded",
+        entityType: "Videos",
+        entityId: record.id,
+        details: `Uploaded video "${record.title}" (${record.visibility})`,
+      });
       const sheetsResult = await syncVideoToGoogleSheets("upload", toSheetVideoPayload(record));
       if (autoTranscribe) {
         enqueueTranscriptionJob(videoId, { language: requestedLanguage });
@@ -692,6 +797,39 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       });
     }
 
+    // Editor FFmpeg capability & processing endpoints
+    if (pathname === "/api/editor/ffmpeg-status" && method === "GET") {
+      const ff = await isFfmpegAvailable();
+      return jsonResponse({ ffmpegAvailable: ff.available });
+    }
+
+    if (pathname === "/api/editor/process" && method === "POST") {
+      const user = getAuthenticatedUser(request);
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body["videoId"] !== "string") {
+        return errorResponse("videoId and operation are required.", 400);
+      }
+      const targetVideo = getVideoById(body["videoId"]);
+      if (!targetVideo) return errorResponse("Video not found.", 404);
+      if (!canEditVideo(user, targetVideo)) {
+        return errorResponse("Forbidden: You do not have permission to edit this video.", 403);
+      }
+      const op = body["op"] === "extract_audio" ? "extract_audio" : "trim";
+      const result = await runServerFfmpegOperation(
+        op === "extract_audio"
+          ? { op, videoId: targetVideo.id, normalize: Boolean(body["normalize"]) }
+          : {
+              op: "trim",
+              videoId: targetVideo.id,
+              startSec: Number(body["startSec"] || 0),
+              endSec: Number(body["endSec"] || targetVideo.durationSec),
+              title: typeof body["title"] === "string" ? body["title"] : undefined,
+            },
+        user,
+      );
+      return jsonResponse(result, result.processed ? 200 : 200);
+    }
+
     // Dynamic routes: /api/videos/:id, /api/videos/:id/playback, /api/videos/:id/token, /api/videos/:id/transcript, /api/videos/:id/transcribe
     const videoRouteMatch = pathname.match(
       /^\/api\/videos\/([^/]+)(\/(playback|token|transcript|transcribe))?$/,
@@ -711,7 +849,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       // Sub-route: GET /api/videos/:id/playback - Stream video
       if (subAction === "playback" && method === "GET") {
         const token = url.searchParams.get("token");
-        const user = getAuthenticatedUser(request);
+        const user = getOptionalAuthenticatedUser(request);
 
         // Security check
         const isTokenValid = verifySignedPlaybackToken(videoId, token);
@@ -738,7 +876,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
       // Sub-route: GET /api/videos/:id/token - Generate signed playback token
       if (subAction === "token" && method === "GET") {
-        const user = getAuthenticatedUser(request);
+        const user = getOptionalAuthenticatedUser(request);
         if (!canViewVideo(user, video)) {
           return errorResponse(
             "Forbidden: You do not have permission to generate playback tokens for this video.",
@@ -753,7 +891,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
       // Sub-route: GET /api/videos/:id/transcript - Protected transcript read
       if (subAction === "transcript" && method === "GET") {
-        const user = getAuthenticatedUser(request);
+        const user = getOptionalAuthenticatedUser(request);
         if (!canViewVideo(user, video)) {
           return errorResponse(
             "Forbidden: You do not have permission to access this video's transcript.",
@@ -809,7 +947,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
       // Main route: GET /api/videos/:id - Video Details
       if (!subAction && method === "GET") {
-        const user = getAuthenticatedUser(request);
+        const user = getOptionalAuthenticatedUser(request);
         if (!canViewVideo(user, video)) {
           return errorResponse("Forbidden: You do not have permission to view this video.", 403);
         }
@@ -875,6 +1013,17 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
         const deleted = deleteVideo(videoId);
         if (deleted) {
+          recordActivityLog({
+            userId: user.id,
+            actorName: user.name,
+            actorEmail: user.email,
+            userCategory: user.userCategory || "direct_user",
+            ...(video.organizationId ? { organizationId: video.organizationId } : {}),
+            action: "video.deleted",
+            entityType: "Videos",
+            entityId: videoId,
+            details: `Deleted video "${video.title}"`,
+          });
           await syncVideoToGoogleSheets("delete", toSheetVideoPayload(video));
         }
         return jsonResponse({ success: deleted, id: videoId });

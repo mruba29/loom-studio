@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import type { EnterpriseRole, UserCategory } from "./types";
 
 export type RegisteredUserRecord = {
   id: string;
@@ -8,8 +9,12 @@ export type RegisteredUserRecord = {
   email: string;
   phone: string;
   organization: string;
+  organizationId?: string | undefined;
   designation: string;
-  role: "admin" | "creator" | "moderator" | "viewer";
+  role: EnterpriseRole;
+  userCategory: UserCategory;
+  accountStatus: "active" | "suspended";
+  invitedBy?: string | undefined;
   title?: string | undefined;
   timezone?: string | undefined;
   bio?: string | undefined;
@@ -20,27 +25,63 @@ export type RegisteredUserRecord = {
 
 export type SafeUserProfile = Omit<RegisteredUserRecord, "passwordHash">;
 
-const USERS_DB_PATH =
-  process.env["USERS_DATABASE_FILE"] || path.join(process.cwd(), "data", "users-db.json");
+function getUsersDbPath(): string {
+  return process.env["USERS_DATABASE_FILE"] || path.join(process.cwd(), "data", "users-db.json");
+}
 
 let memoryUsers: RegisteredUserRecord[] = [];
 let usersLoaded = false;
+let loadedPath: string | null = null;
 
 function ensureUsersDir(): void {
-  const dir = path.dirname(USERS_DB_PATH);
+  const dir = path.dirname(getUsersDbPath());
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
 }
 
+function normalizeUserRecord(raw: Partial<RegisteredUserRecord>): RegisteredUserRecord {
+  const role: EnterpriseRole = raw.role || "creator";
+  const inferredCategory: UserCategory =
+    raw.userCategory ||
+    (role === "super_admin"
+      ? "super_admin"
+      : raw.organizationId || role === "org_admin"
+        ? "organization"
+        : "direct_user");
+
+  return {
+    id: raw.id || `usr-${Date.now()}`,
+    name: raw.name || "User",
+    email: (raw.email || "").toLowerCase(),
+    phone: raw.phone || "",
+    organization: raw.organization || "Personal Workspace",
+    ...(raw.organizationId ? { organizationId: raw.organizationId } : {}),
+    designation: raw.designation || raw.title || "Member",
+    role,
+    userCategory: inferredCategory,
+    accountStatus: raw.accountStatus || "active",
+    ...(raw.invitedBy ? { invitedBy: raw.invitedBy } : {}),
+    title: raw.title || raw.designation || "Member",
+    ...(raw.timezone ? { timezone: raw.timezone } : {}),
+    ...(raw.bio ? { bio: raw.bio } : {}),
+    passwordHash: raw.passwordHash || "",
+    createdAt: raw.createdAt || new Date().toISOString(),
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+}
+
 function loadUsersDb(): void {
-  if (usersLoaded) return;
+  const dbPath = getUsersDbPath();
+  if (usersLoaded && loadedPath === dbPath) return;
   ensureUsersDir();
   try {
-    if (fs.existsSync(USERS_DB_PATH)) {
-      const raw = fs.readFileSync(USERS_DB_PATH, "utf-8");
+    if (fs.existsSync(dbPath)) {
+      const raw = fs.readFileSync(dbPath, "utf-8");
       const parsed = JSON.parse(raw);
-      memoryUsers = Array.isArray(parsed) ? (parsed as RegisteredUserRecord[]) : [];
+      memoryUsers = Array.isArray(parsed)
+        ? (parsed as Partial<RegisteredUserRecord>[]).map(normalizeUserRecord)
+        : [];
     } else {
       memoryUsers = [];
     }
@@ -48,14 +89,16 @@ function loadUsersDb(): void {
     memoryUsers = [];
   }
   usersLoaded = true;
+  loadedPath = dbPath;
 }
 
 function saveUsersDb(): void {
   ensureUsersDir();
-  const tempPath = `${USERS_DB_PATH}.tmp.${Date.now()}`;
+  const dbPath = getUsersDbPath();
+  const tempPath = `${dbPath}.tmp.${Date.now()}`;
   try {
     fs.writeFileSync(tempPath, JSON.stringify(memoryUsers, null, 2), "utf-8");
-    fs.renameSync(tempPath, USERS_DB_PATH);
+    fs.renameSync(tempPath, dbPath);
   } catch (err) {
     console.error("Failed to persist users database:", err);
   }
@@ -102,14 +145,32 @@ export function findUserById(id: string): RegisteredUserRecord | null {
   return memoryUsers.find((u) => u.id === id) || null;
 }
 
+export function listRegisteredUsers(filters?: {
+  organizationId?: string | undefined;
+  userCategory?: UserCategory | undefined;
+}): SafeUserProfile[] {
+  loadUsersDb();
+  let rows = [...memoryUsers];
+  if (filters?.organizationId) {
+    rows = rows.filter((u) => u.organizationId === filters.organizationId);
+  }
+  if (filters?.userCategory) {
+    rows = rows.filter((u) => u.userCategory === filters.userCategory);
+  }
+  return rows.map(toSafeUser);
+}
+
 export function createRegisteredUser(input: {
   name: string;
   email: string;
   phone: string;
   organization: string;
+  organizationId?: string | undefined;
   designation: string;
   password: string;
-  role?: "admin" | "creator" | "moderator" | "viewer" | undefined;
+  role?: EnterpriseRole | undefined;
+  userCategory?: UserCategory | undefined;
+  invitedBy?: string | undefined;
 }): SafeUserProfile {
   loadUsersDb();
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -118,15 +179,24 @@ export function createRegisteredUser(input: {
   }
 
   const now = new Date().toISOString();
+  const role: EnterpriseRole = input.role ?? "creator";
+  const userCategory: UserCategory =
+    input.userCategory ??
+    (input.organizationId || role === "org_admin" ? "organization" : "direct_user");
+
   const record: RegisteredUserRecord = {
     id: `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
     name: input.name.trim(),
     email: normalizedEmail,
     phone: input.phone.trim(),
     organization: input.organization.trim(),
+    ...(input.organizationId ? { organizationId: input.organizationId } : {}),
     designation: input.designation.trim(),
     title: input.designation.trim(),
-    role: input.role ?? "creator",
+    role,
+    userCategory,
+    accountStatus: "active",
+    ...(input.invitedBy ? { invitedBy: input.invitedBy } : {}),
     passwordHash: hashPassword(input.password),
     createdAt: now,
     updatedAt: now,
@@ -143,10 +213,14 @@ export function updateRegisteredUser(
     name?: string | undefined;
     phone?: string | undefined;
     organization?: string | undefined;
+    organizationId?: string | undefined;
     designation?: string | undefined;
     title?: string | undefined;
     timezone?: string | undefined;
     bio?: string | undefined;
+    role?: EnterpriseRole | undefined;
+    accountStatus?: "active" | "suspended" | undefined;
+    userCategory?: UserCategory | undefined;
   },
 ): SafeUserProfile | null {
   loadUsersDb();
@@ -160,12 +234,16 @@ export function updateRegisteredUser(
     ...(updates.name !== undefined ? { name: updates.name.trim() } : {}),
     ...(updates.phone !== undefined ? { phone: updates.phone.trim() } : {}),
     ...(updates.organization !== undefined ? { organization: updates.organization.trim() } : {}),
+    ...(updates.organizationId !== undefined ? { organizationId: updates.organizationId } : {}),
     ...(updates.designation !== undefined
       ? { designation: updates.designation.trim(), title: updates.designation.trim() }
       : {}),
     ...(updates.title !== undefined ? { title: updates.title.trim() } : {}),
     ...(updates.timezone !== undefined ? { timezone: updates.timezone.trim() } : {}),
     ...(updates.bio !== undefined ? { bio: updates.bio.trim() } : {}),
+    ...(updates.role !== undefined ? { role: updates.role } : {}),
+    ...(updates.accountStatus !== undefined ? { accountStatus: updates.accountStatus } : {}),
+    ...(updates.userCategory !== undefined ? { userCategory: updates.userCategory } : {}),
     updatedAt: new Date().toISOString(),
   };
 

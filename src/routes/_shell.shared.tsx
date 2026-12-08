@@ -5,7 +5,7 @@ import { VideoLibrary } from "@/components/video-library";
 export const Route = createFileRoute("/_shell/shared")({
   head: () => ({
     meta: [
-      { title: "Shared Videos — Loom Studio" },
+      { title: "Shared Videos — TRUSTGRID" },
       { name: "description", content: "Videos marked for team or public sharing." },
     ],
   }),

@@ -7,12 +7,22 @@ export type TranscriptionStatus = "Not Started" | "Queued" | "Processing" | "Com
 
 export type VideoVisibility = "public" | "unlisted" | "private";
 
+export type UserCategory = "super_admin" | "organization" | "direct_user";
+
+export type EnterpriseRole =
+  "super_admin" | "org_admin" | "admin" | "creator" | "moderator" | "viewer";
+
+export type OrganizationType = "company" | "college" | "university" | "firm";
+
 export type VideoAuthor = {
   id: string;
   name: string;
   email: string;
   avatar?: string | undefined;
   role?: string | undefined;
+  userCategory?: UserCategory | undefined;
+  organizationId?: string | undefined;
+  organizationName?: string | undefined;
 };
 
 export type VideoRecord = {
@@ -20,6 +30,7 @@ export type VideoRecord = {
   title: string;
   description: string;
   ownerId: string;
+  organizationId?: string | undefined;
   author: VideoAuthor;
   originalFilename: string;
   storageKey: string;

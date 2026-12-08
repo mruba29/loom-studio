@@ -29,6 +29,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [selectedRole, setSelectedRole] = useState<UserRole>("creator");
+  const [accountCategory, setAccountCategory] = useState<"direct_user" | "organization">(
+    "direct_user",
+  );
   const [loading, setLoading] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -66,8 +69,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         !name.trim() ||
         !trimmedEmail ||
         !phone.trim() ||
-        !organization.trim() ||
-        !designation.trim()
+        (accountCategory === "organization" && (!organization.trim() || !designation.trim()))
       ) {
         setErrorMsg("Please fill in all required registration fields.");
         return;
@@ -82,11 +84,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         name: name.trim(),
         email: trimmedEmail,
         phone: phone.trim(),
-        organization: organization.trim(),
-        designation: designation.trim(),
+        organization:
+          organization.trim() || (accountCategory === "direct_user" ? "Personal Workspace" : ""),
+        designation:
+          designation.trim() || (accountCategory === "direct_user" ? "Independent Creator" : ""),
         password,
         confirmPassword,
-        role: selectedRole,
+        role: accountCategory === "direct_user" ? "creator" : selectedRole,
+        accountCategory,
       });
       setLoading(false);
 
@@ -122,9 +127,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
         <div className="mx-auto w-full max-w-md">
           <div className="flex items-center justify-between">
-            <Logo />
+            <Logo showInternship />
             <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              Demo Environment
+              TRUSTGRID AI
             </span>
           </div>
 
@@ -212,6 +217,46 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <form className="space-y-4" onSubmit={handleFormSubmit}>
             {isSignup && (
               <>
+                <div className="space-y-1.5">
+                  <span className="text-sm font-semibold">Registration Category *</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAccountCategory("direct_user")}
+                      className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                        accountCategory === "direct_user"
+                          ? "border-primary bg-primary/5 font-semibold text-primary"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      <p className="font-bold flex items-center justify-between">
+                        Direct User
+                        {accountCategory === "direct_user" && <Check className="h-3.5 w-3.5" />}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Independent creator & personal studio
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAccountCategory("organization")}
+                      className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                        accountCategory === "organization"
+                          ? "border-primary bg-primary/5 font-semibold text-primary"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      <p className="font-bold flex items-center justify-between">
+                        Organization
+                        {accountCategory === "organization" && <Check className="h-3.5 w-3.5" />}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Company, College, University, or Firm
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
                 <label className="block space-y-1.5 text-sm font-semibold">
                   <span>Full Name *</span>
                   <input
@@ -237,11 +282,17 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                   </label>
 
                   <label className="block space-y-1.5 text-sm font-semibold">
-                    <span>Organization *</span>
+                    <span>
+                      {accountCategory === "direct_user"
+                        ? "Workspace Name (Optional)"
+                        : "Organization *"}
+                    </span>
                     <input
                       className="input-field"
-                      required
-                      placeholder="e.g. Acme Corp"
+                      required={accountCategory === "organization"}
+                      placeholder={
+                        accountCategory === "direct_user" ? "Personal Workspace" : "e.g. Acme Corp"
+                      }
                       value={organization}
                       onChange={(e) => setOrganization(e.target.value)}
                     />
@@ -249,10 +300,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 </div>
 
                 <label className="block space-y-1.5 text-sm font-semibold">
-                  <span>Designation *</span>
+                  <span>
+                    {accountCategory === "direct_user"
+                      ? "Role / Title (Optional)"
+                      : "Designation *"}
+                  </span>
                   <input
                     className="input-field"
-                    required
+                    required={accountCategory === "organization"}
                     placeholder="e.g. Senior Product Manager"
                     value={designation}
                     onChange={(e) => setDesignation(e.target.value)}
@@ -387,7 +442,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </form>
 
           <p className="mt-8 text-center text-sm text-muted-foreground">
-            {isSignup ? "Already have an account? " : "New to Loom Studio? "}
+            {isSignup ? "Already have an account? " : "New to TRUSTGRID? "}
             <Link
               to={isSignup ? "/login" : "/signup"}
               className="font-bold text-primary hover:underline"
@@ -401,10 +456,24 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       {/* Hero Visual Column */}
       <div className="hidden bg-brand-gradient p-12 lg:flex lg:flex-col lg:justify-between relative overflow-hidden shadow-2xl">
         <div className="relative z-10 flex items-center justify-between">
-          <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
-            Loom Studio 2.0
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-white/95 p-1.5 shadow-sm">
+              <img
+                src="/rit-logo.png"
+                alt="Ramco Institute of Technology"
+                className="h-9 w-auto object-contain"
+              />
+            </div>
+            <div>
+              <span className="block text-sm font-black tracking-wide text-white">TRUSTGRID</span>
+              <span className="block text-[11px] font-semibold text-amber-200">
+                AI SDE/FDE Internship 2028 G3
+              </span>
+            </div>
+          </div>
+          <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-md">
+            Enterprise Ready
           </span>
-          <span className="text-xs text-white/80 font-medium">Enterprise Ready</span>
         </div>
 
         <div className="relative z-10 my-auto max-w-lg space-y-6">
@@ -428,8 +497,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </div>
         </div>
 
-        <div className="relative z-10 text-xs text-white/70">
-          © 2026 Loom Studio Platform. All UI components are production-ready.
+        <div className="relative z-10 text-xs text-white/75">
+          © 2026 TRUSTGRID · AI SDE/FDE Internship 2028 G3 · Ramco Institute of Technology.
         </div>
       </div>
     </div>

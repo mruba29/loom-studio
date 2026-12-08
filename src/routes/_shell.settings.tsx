@@ -20,7 +20,7 @@ import { useVideos } from "@/lib/video-store";
 export const Route = createFileRoute("/_shell/settings")({
   head: () => ({
     meta: [
-      { title: "Settings — Loom Studio" },
+      { title: "Settings — TRUSTGRID" },
       {
         name: "description",
         content: "Manage workspace profile, recording preferences, notifications, and security.",
@@ -42,7 +42,7 @@ function SettingsPage() {
   const [name, setName] = useState(user?.name ?? "Ruba");
   const [email, setEmail] = useState(user?.email ?? "alex@example.com");
   const [phone, setPhone] = useState(user?.phone ?? "");
-  const [organization, setOrganization] = useState(user?.organization ?? "Loom Studio Workspace");
+  const [organization, setOrganization] = useState(user?.organization ?? "TRUSTGRID Workspace");
   const [designation, setDesignation] = useState(
     user?.designation ?? user?.title ?? "Product Lead",
   );
@@ -56,7 +56,7 @@ function SettingsPage() {
     setName(user.name);
     setEmail(user.email);
     setPhone(user.phone ?? "");
-    setOrganization(user.organization ?? "Loom Studio Workspace");
+    setOrganization(user.organization ?? "TRUSTGRID Workspace");
     setDesignation(user.designation ?? user.title ?? "Product Lead");
     if (user.timezone) setTimezone(user.timezone);
     if (user.bio) setBio(user.bio);

@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  createInitialAttireSettings,
   createInitialBackgroundSettings,
+  createInitialBrandingSettings,
+  drawBrandingOverlay,
   drawCameraWithEffects,
   drawLowerThirdOverlay,
   persistDefaultBackgroundSettings,
   PersonSegmenter,
   PRESET_BACKGROUNDS,
   supportsCanvasFilterBlur,
+  type AttireSettings,
   type BackgroundMode,
   type BackgroundSettings,
+  type BrandingOverlaySettings,
   type NameOverlaySettings,
   type SegmentationEngineStatus,
 } from "./studio-effects";
@@ -174,11 +179,11 @@ function resolveBackgroundImageUrl(bg: BackgroundSettings): string | null {
     }
     const preset =
       PRESET_BACKGROUNDS.find((p) => p.id === bg.defaultPresetId) ?? PRESET_BACKGROUNDS[0];
-    return preset?.dataUrl ?? null;
+    return preset?.imageUrl ?? preset?.dataUrl ?? null;
   }
   if (bg.mode === "preset") {
     const preset = PRESET_BACKGROUNDS.find((p) => p.id === bg.presetId) ?? PRESET_BACKGROUNDS[0];
-    return preset?.dataUrl ?? null;
+    return preset?.imageUrl ?? preset?.dataUrl ?? null;
   }
   if (bg.mode === "custom") {
     return bg.customImageUrl ?? null;
@@ -211,13 +216,21 @@ export function useRecorder(
   );
   const [segmentationStatus, setSegmentationStatus] = useState<SegmentationEngineStatus>("idle");
 
-  // Presenter Name Overlay state
+  // Presenter Name, Attire & Branding Overlay state
   const [nameOverlay, setNameOverlayState] = useState<NameOverlaySettings>({
     enabled: true,
     name: initialDisplayName,
     subtitle: initialSubtitle,
     style: "glass-pill",
+    position: "bottom-left",
+    size: "md",
   });
+  const [brandingOverlay, setBrandingOverlayState] = useState<BrandingOverlaySettings>(() =>
+    createInitialBrandingSettings(),
+  );
+  const [attireSettings, setAttireSettings] = useState<AttireSettings>(() =>
+    createInitialAttireSettings(),
+  );
 
   const [capabilities] = useState<BrowserCapabilities>(() => getCapabilities());
   const [permissions, setPermissions] = useState<DevicePermissions>(() => ({
@@ -242,6 +255,8 @@ export function useRecorder(
   const micEnabledRef = useRef(true);
   const backgroundSettingsRef = useRef<BackgroundSettings>(backgroundSettings);
   const nameOverlayRef = useRef<NameOverlaySettings>(nameOverlay);
+  const brandingOverlayRef = useRef<BrandingOverlaySettings>(brandingOverlay);
+  const brandingLogoImgRef = useRef<HTMLImageElement | null>(null);
   const resultUrlRef = useRef<string | null>(null);
 
   const segmenterRef = useRef<PersonSegmenter | null>(null);
@@ -345,6 +360,27 @@ export function useRecorder(
       setNameOverlayState((prev) => {
         const next = typeof updater === "function" ? updater(prev) : updater;
         nameOverlayRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const setBrandingOverlay = useCallback(
+    (
+      updater:
+        BrandingOverlaySettings | ((prev: BrandingOverlaySettings) => BrandingOverlaySettings),
+    ) => {
+      setBrandingOverlayState((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        brandingOverlayRef.current = next;
+        if (next.logoImageUrl && typeof Image !== "undefined") {
+          const img = new Image();
+          img.src = next.logoImageUrl;
+          brandingLogoImgRef.current = img;
+        } else if (!next.logoImageUrl) {
+          brandingLogoImgRef.current = null;
+        }
         return next;
       });
     },
@@ -525,6 +561,13 @@ export function useRecorder(
             now,
           );
           drawLowerThirdOverlay(ctx, mainCanvas.width, mainCanvas.height, nameOverlayRef.current);
+          drawBrandingOverlay(
+            ctx,
+            mainCanvas.width,
+            mainCanvas.height,
+            brandingOverlayRef.current,
+            brandingLogoImgRef.current,
+          );
         }
       }
 
@@ -1081,6 +1124,13 @@ export function useRecorder(
 
               // Presenter Name Lower-Third Overlay baked directly into exported recording
               drawLowerThirdOverlay(ctx, canvas.width, canvas.height, nameOverlayRef.current);
+              drawBrandingOverlay(
+                ctx,
+                canvas.width,
+                canvas.height,
+                brandingOverlayRef.current,
+                brandingLogoImgRef.current,
+              );
             });
 
             const canvasStream = canvas.captureStream(dims.fps);
@@ -1158,6 +1208,13 @@ export function useRecorder(
               }
 
               drawLowerThirdOverlay(ctx, canvas.width, canvas.height, nameOverlayRef.current);
+              drawBrandingOverlay(
+                ctx,
+                canvas.width,
+                canvas.height,
+                brandingOverlayRef.current,
+                brandingLogoImgRef.current,
+              );
             });
 
             const canvasStream = canvas.captureStream(dims.fps);
@@ -1527,6 +1584,10 @@ export function useRecorder(
     segmentationStatus,
     nameOverlay,
     setNameOverlay,
+    brandingOverlay,
+    setBrandingOverlay,
+    attireSettings,
+    setAttireSettings,
     previewCanvasRef,
     pipPreviewCanvasRef,
     permissions,

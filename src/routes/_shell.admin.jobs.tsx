@@ -18,7 +18,7 @@ import type { ProcessingJob } from "@/lib/videos";
 export const Route = createFileRoute("/_shell/admin/jobs")({
   head: () => ({
     meta: [
-      { title: "Processing Jobs — Loom Studio" },
+      { title: "Processing Jobs — TRUSTGRID" },
       {
         name: "description",
         content: "Monitor video transcoding, speech-to-text, and AI moderation pipeline jobs.",

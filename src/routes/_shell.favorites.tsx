@@ -5,7 +5,7 @@ import { VideoLibrary } from "@/components/video-library";
 export const Route = createFileRoute("/_shell/favorites")({
   head: () => ({
     meta: [
-      { title: "Favorites — Loom Studio" },
+      { title: "Favorites — TRUSTGRID" },
       { name: "description", content: "Your starred and bookmarked video messages." },
     ],
   }),

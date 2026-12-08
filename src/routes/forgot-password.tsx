@@ -6,8 +6,8 @@ import { ArrowLeft, Mail, CheckCircle2, Send } from "lucide-react";
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
     meta: [
-      { title: "Reset Password — Loom Studio" },
-      { name: "description", content: "Reset your Loom Studio account password." },
+      { title: "Reset Password — TRUSTGRID" },
+      { name: "description", content: "Reset your TRUSTGRID account password." },
     ],
   }),
   component: ForgotPasswordPage,
