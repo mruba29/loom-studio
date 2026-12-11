@@ -40,6 +40,8 @@ export type UploadVideoOptions = {
   status?: string;
   filename?: string;
   language?: string;
+  assignmentId?: string;
+  assignmentTitle?: string;
 };
 
 export type RegisterPayload = {
@@ -230,6 +232,8 @@ export function VideoStoreProvider({ children }: { children: ReactNode }) {
         if (options.visibility) formData.append("visibility", options.visibility);
         if (options.status) formData.append("status", options.status);
         if (options.language) formData.append("language", options.language);
+        if (options.assignmentId) formData.append("assignmentId", options.assignmentId);
+        if (options.assignmentTitle) formData.append("assignmentTitle", options.assignmentTitle);
 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/videos/upload", true);

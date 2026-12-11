@@ -5,6 +5,17 @@ export type VideoModerationStatus = "Pending" | "Approved" | "Rejected" | "Escal
 
 export type TranscriptionStatus = "Not Started" | "Queued" | "Processing" | "Completed" | "Failed";
 
+export type SpeechAnalyticsMetrics = {
+  totalWords: number;
+  totalSentences: number;
+  avgWordsPerSentence: number;
+  speakingDurationSec: number;
+  wordsPerMinute: number;
+  transcriptText: string;
+  calculatedAt: string;
+  disclaimer: string;
+};
+
 export type VideoVisibility = "public" | "unlisted" | "private";
 
 export type UserCategory = "super_admin" | "organization" | "direct_user";
@@ -49,6 +60,10 @@ export type VideoRecord = {
   shared: boolean;
   isSample: boolean;
   category: string;
+  assignmentId?: string | undefined;
+  assignmentTitle?: string | undefined;
+  cmsUrl?: string | undefined;
+  speechAnalytics?: SpeechAnalyticsMetrics | undefined;
   tags: string[];
   folderId?: string | undefined;
   channelIds?: string[] | undefined;

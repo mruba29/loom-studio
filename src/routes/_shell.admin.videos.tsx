@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Clapperboard,
   Search,
@@ -21,10 +21,13 @@ import {
   FileVideo,
   Link2,
   Check,
+  Shield,
+  Users,
 } from "lucide-react";
 import { useVideos } from "@/lib/video-store";
 import { formatDuration, formatDate, type Video } from "@/lib/videos";
 import { VideoCard, EmptyState, Thumbnail } from "@/components/video-card";
+import { SCREENING_ASSIGNMENTS } from "@/lib/assignments";
 
 export const Route = createFileRoute("/_shell/admin/videos")({
   head: () => ({
@@ -93,6 +96,62 @@ export function StatusBadge({ status }: { status?: string | undefined }) {
 
 function VideoManagementPage() {
   const { videos, remove, updateVideo, uploadVideoFile, user, loading, error } = useVideos();
+  const isSuperAdminUser =
+    user?.role === "super_admin" || user?.userCategory === "super_admin" || user?.role === "admin";
+
+  type ScreeningAssignmentSlot = {
+    assignmentId: string;
+    assignmentTitle: string;
+    status: "Submitted" | "Completed" | "Processing" | "Failed" | "Pending";
+    videoId?: string;
+    cmsUrl?: string;
+    playbackUrl?: string;
+    durationSec?: number;
+    createdAt?: string;
+    transcriptionStatus?: string;
+    speechAnalytics?: Video["speechAnalytics"];
+  };
+  type StudentSummaryRow = {
+    id: string;
+    name: string;
+    email: string;
+    accountStatus: string;
+    completedCount: number;
+    totalAssignments: number;
+    overallStatus: string;
+    assignments: Record<string, ScreeningAssignmentSlot>;
+  };
+  type ScreeningSummaryResponse = {
+    stats: {
+      totalStudents: number;
+      totalSubmissions: number;
+      completedAssignments: number;
+      pendingAssignments: number;
+      processingVideos: number;
+      failedSubmissions: number;
+    };
+    students: StudentSummaryRow[];
+  };
+
+  const [screeningSummary, setScreeningSummary] = useState<ScreeningSummaryResponse | null>(null);
+  const [selectedStudent, setSelectedStudent] = useState<StudentSummaryRow | null>(null);
+  const [assignmentFilter, setAssignmentFilter] = useState("all");
+
+  useEffect(() => {
+    if (!isSuperAdminUser || !user?.id) return;
+    fetch("/api/admin/screening-summary", {
+      credentials: "include",
+      headers: { "x-user-id": user.id },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.stats && Array.isArray(data.students)) {
+          setScreeningSummary(data as ScreeningSummaryResponse);
+        }
+      })
+      .catch(() => {});
+  }, [isSuperAdminUser, user?.id, videos.length]);
+
   const [search, setSearch] = useState("");
   const [userFilter, setUserFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -219,6 +278,12 @@ function VideoManagementPage() {
     const matchesUser =
       userFilter === "all" || v.ownerId === userFilter || v.author?.id === userFilter;
 
+    const matchesAssignment =
+      assignmentFilter === "all" ||
+      v.assignmentId === assignmentFilter ||
+      (v.assignmentTitle || "").toLowerCase() ===
+        (SCREENING_ASSIGNMENTS.find((a) => a.id === assignmentFilter)?.title || "").toLowerCase();
+
     const vStatus = (v.status || "Published").toLowerCase();
     const matchesStatus =
       statusFilter === "all" ||
@@ -228,7 +293,7 @@ function VideoManagementPage() {
 
     const matchesVisibility = visibilityFilter === "all" || v.visibility === visibilityFilter;
 
-    return matchesSearch && matchesUser && matchesStatus && matchesVisibility;
+    return matchesSearch && matchesUser && matchesAssignment && matchesStatus && matchesVisibility;
   });
 
   const toggleSelect = (id: string) => {
@@ -338,6 +403,20 @@ function VideoManagementPage() {
     setSelectedIds([]);
   };
 
+  if (!isSuperAdminUser) {
+    return (
+      <EmptyState
+        title="Access Denied — Super Admin Only"
+        text="Students cannot access the Super Admin Screening Dashboard or view other students' private submissions."
+        action={
+          <Link to="/dashboard" className="btn btn-primary">
+            Back to Student Dashboard
+          </Link>
+        }
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -404,40 +483,248 @@ function VideoManagementPage() {
         </div>
       )}
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Super Admin Screening Dashboard KPI Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
-          <span className="text-xs font-semibold text-muted-foreground">Catalog Total</span>
-          <p className="text-2xl font-black text-foreground">{videos.length}</p>
+          <span className="text-[11px] font-semibold text-muted-foreground">Total Students</span>
+          <p className="text-2xl font-black text-foreground">
+            {screeningSummary?.stats.totalStudents ?? uploaderOptions.length}
+          </p>
         </div>
         <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
-          <span className="text-xs font-semibold text-muted-foreground">Published</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">Total Submissions</span>
+          <p className="text-2xl font-black text-foreground">
+            {screeningSummary?.stats.totalSubmissions ?? videos.length}
+          </p>
+        </div>
+        <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
+          <span className="text-[11px] font-semibold text-muted-foreground">Completed Assign.</span>
           <p className="text-2xl font-black text-emerald-600">
-            {
-              videos.filter(
-                (v) =>
-                  (v.status || "Published").toLowerCase() === "published" || v.status === "ready",
-              ).length
-            }
+            {screeningSummary?.stats.completedAssignments ??
+              videos.filter((v) => (v.status || "Published").toLowerCase() === "published").length}
           </p>
         </div>
         <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
-          <span className="text-xs font-semibold text-muted-foreground">Needs Review</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">Pending Assign.</span>
           <p className="text-2xl font-black text-amber-600">
-            {
-              videos.filter(
-                (v) => (v.status || "").toLowerCase() === "needs review" || v.status === "flagged",
-              ).length
-            }
+            {screeningSummary?.stats.pendingAssignments ?? 0}
           </p>
         </div>
         <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
-          <span className="text-xs font-semibold text-muted-foreground">Processing Queue</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">Processing</span>
           <p className="text-2xl font-black text-blue-600">
-            {videos.filter((v) => (v.status || "").toLowerCase() === "processing").length}
+            {screeningSummary?.stats.processingVideos ??
+              videos.filter((v) => (v.status || "").toLowerCase() === "processing").length}
+          </p>
+        </div>
+        <div className="p-4 rounded-2xl border bg-card shadow-card space-y-1">
+          <span className="text-[11px] font-semibold text-muted-foreground">Failed</span>
+          <p className="text-2xl font-black text-destructive">
+            {screeningSummary?.stats.failedSubmissions ?? 0}
           </p>
         </div>
       </div>
+
+      {/* Student-Wise Summary Table */}
+      {screeningSummary && screeningSummary.students.length > 0 && (
+        <section className="rounded-3xl border bg-card overflow-hidden shadow-card">
+          <div className="flex items-center justify-between border-b bg-muted/30 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-black text-foreground">Student-Wise Screening Summary</h2>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Select a student to review all 5 recordings & Speech Analytics
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b bg-muted/20 font-semibold text-muted-foreground">
+                <tr>
+                  <th className="p-3">Student Name</th>
+                  <th className="p-3">Education</th>
+                  <th className="p-3">Hobbies</th>
+                  <th className="p-3">Career Goals</th>
+                  <th className="p-3">Tough Situations</th>
+                  <th className="p-3">Projects</th>
+                  <th className="p-3">Overall Status</th>
+                  <th className="p-3 text-right">Review</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {screeningSummary.students.map((st) => (
+                  <tr key={st.id} className="hover:bg-muted/20 transition">
+                    <td className="p-3">
+                      <p className="font-bold text-foreground">{st.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{st.email}</p>
+                    </td>
+                    {SCREENING_ASSIGNMENTS.map((a) => {
+                      const slot = st.assignments[a.id];
+                      const status = slot?.status || "Pending";
+                      return (
+                        <td key={a.id} className="p-3">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              status === "Submitted" || status === "Completed"
+                                ? "bg-emerald-500/10 text-emerald-700"
+                                : status === "Processing"
+                                  ? "bg-blue-500/10 text-blue-700"
+                                  : status === "Failed"
+                                    ? "bg-destructive/10 text-destructive"
+                                    : "bg-amber-500/10 text-amber-700"
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                      );
+                    })}
+                    <td className="p-3 font-semibold">
+                      {st.overallStatus} ({st.completedCount}/5)
+                    </td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStudent(st);
+                          setUserFilter(st.id);
+                        }}
+                        className="btn btn-outline py-1 px-2.5 text-[11px] font-bold"
+                      >
+                        Review All 5
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Selected Student 4-Recording & Speech Analytics Inspector */}
+      {selectedStudent && (
+        <section className="rounded-3xl border border-primary/30 bg-card p-5 shadow-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <div>
+              <h3 className="text-base font-black text-foreground">
+                Student Review: {selectedStudent.name} ({selectedStudent.email})
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Account Status: {selectedStudent.accountStatus} · Progress:{" "}
+                {selectedStudent.completedCount}/5 Assignments
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedStudent(null);
+                setUserFilter("all");
+              }}
+              className="btn btn-outline py-1 px-3 text-xs"
+            >
+              Close Student Review
+            </button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {SCREENING_ASSIGNMENTS.map((a) => {
+              const slot = selectedStudent.assignments[a.id];
+              const sa = slot?.speechAnalytics;
+              return (
+                <div key={a.id} className="rounded-2xl border bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-foreground">
+                      {a.number}. {a.title}
+                    </span>
+                    <span className="text-[11px] font-bold text-primary">
+                      {slot?.status || "Pending"}
+                    </span>
+                  </div>
+                  {slot?.videoId ? (
+                    <>
+                      {slot.playbackUrl && (
+                        <video
+                          controls
+                          preload="metadata"
+                          src={slot.playbackUrl}
+                          className="w-full aspect-video rounded-xl bg-black"
+                        />
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-muted-foreground">
+                          Duration: {formatDuration(slot.durationSec || 0)} · STT:{" "}
+                          {slot.transcriptionStatus || "Not Started"}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (typeof window !== "undefined") {
+                                await navigator.clipboard?.writeText(
+                                  `${window.location.origin}/videos/${slot.videoId}`,
+                                );
+                                setCopiedVideoId(slot.videoId!);
+                                setTimeout(() => setCopiedVideoId(null), 2000);
+                              }
+                            }}
+                            className="btn btn-outline py-1 px-2 text-[10px]"
+                          >
+                            {copiedVideoId === slot.videoId ? "Copied!" : "Copy URL"}
+                          </button>
+                          <Link
+                            to="/videos/$videoId"
+                            params={{ videoId: slot.videoId }}
+                            className="btn btn-primary py-1 px-2 text-[10px]"
+                          >
+                            Open CMS
+                          </Link>
+                        </div>
+                      </div>
+                      {sa ? (
+                        <div className="rounded-xl border bg-card p-3 space-y-1.5 text-[11px]">
+                          <div className="grid grid-cols-4 gap-1.5 text-center font-semibold">
+                            <div>
+                              <span className="block text-[10px] text-muted-foreground">Words</span>
+                              {sa.totalWords}
+                            </div>
+                            <div>
+                              <span className="block text-[10px] text-muted-foreground">
+                                Sentences
+                              </span>
+                              {sa.totalSentences}
+                            </div>
+                            <div>
+                              <span className="block text-[10px] text-muted-foreground">
+                                Avg W/S
+                              </span>
+                              {sa.avgWordsPerSentence}
+                            </div>
+                            <div>
+                              <span className="block text-[10px] text-muted-foreground">WPM</span>
+                              {sa.wordsPerMinute}
+                            </div>
+                          </div>
+                          <p className="text-muted-foreground line-clamp-3">
+                            <strong>Transcript:</strong> {sa.transcriptText || "[Empty transcript]"}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">
+                          Speech Analytics Status: {slot.transcriptionStatus || "Not Started"}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Not submitted yet by {selectedStudent.name}.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Toolbar: Search & Filters */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -467,6 +754,19 @@ function VideoManagementPage() {
               {uploaderOptions.map(([uid, uname]) => (
                 <option key={uid} value={uid}>
                   {uname}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by assignment"
+              value={assignmentFilter}
+              onChange={(e) => setAssignmentFilter(e.target.value)}
+              className="input-field text-xs py-1.5 sm:w-44 font-medium"
+            >
+              <option value="all">All Assignments</option>
+              {SCREENING_ASSIGNMENTS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.number}. {a.title}
                 </option>
               ))}
             </select>

@@ -34,6 +34,7 @@ import { Route as ShellAdminUsersRouteImport } from './routes/_shell.admin.users
 import { Route as ShellAdminVideosRouteImport } from './routes/_shell.admin.videos'
 import { Route as ShellVideosIndexRouteImport } from './routes/_shell.videos.index'
 import { Route as ShellVideosVideoIdRouteImport } from './routes/_shell.videos.$videoId'
+import { Route as ShellAssignmentsAssignmentIdRecordRouteImport } from './routes/_shell.assignments.$assignmentId.record'
 import { Route as ShellVideosVideoIdEditRouteImport } from './routes/_shell.videos.$videoId.edit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -160,6 +161,12 @@ const ShellVideosVideoIdRoute = ShellVideosVideoIdRouteImport.update({
   path: '/videos/$videoId',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellAssignmentsAssignmentIdRecordRoute =
+  ShellAssignmentsAssignmentIdRecordRouteImport.update({
+    id: '/assignments/$assignmentId/record',
+    path: '/assignments/$assignmentId/record',
+    getParentRoute: () => ShellRoute,
+  } as any)
 const ShellVideosVideoIdEditRoute = ShellVideosVideoIdEditRouteImport.update({
   id: '/edit',
   path: '/edit',
@@ -191,6 +198,7 @@ export interface FileRoutesByFullPath {
   '/admin/videos': typeof ShellAdminVideosRoute
   '/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/videos/': typeof ShellVideosIndexRoute
+  '/assignments/$assignmentId/record': typeof ShellAssignmentsAssignmentIdRecordRoute
   '/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -218,6 +226,7 @@ export interface FileRoutesByTo {
   '/admin/videos': typeof ShellAdminVideosRoute
   '/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/videos': typeof ShellVideosIndexRoute
+  '/assignments/$assignmentId/record': typeof ShellAssignmentsAssignmentIdRecordRoute
   '/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRoutesById {
@@ -247,6 +256,7 @@ export interface FileRoutesById {
   '/_shell/admin/videos': typeof ShellAdminVideosRoute
   '/_shell/videos/$videoId': typeof ShellVideosVideoIdRouteWithChildren
   '/_shell/videos/': typeof ShellVideosIndexRoute
+  '/_shell/assignments/$assignmentId/record': typeof ShellAssignmentsAssignmentIdRecordRoute
   '/_shell/videos/$videoId/edit': typeof ShellVideosVideoIdEditRoute
 }
 export interface FileRouteTypes {
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/admin/videos'
     | '/videos/$videoId'
     | '/videos/'
+    | '/assignments/$assignmentId/record'
     | '/videos/$videoId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/admin/videos'
     | '/videos/$videoId'
     | '/videos'
+    | '/assignments/$assignmentId/record'
     | '/videos/$videoId/edit'
   id:
     | '__root__'
@@ -331,6 +343,7 @@ export interface FileRouteTypes {
     | '/_shell/admin/videos'
     | '/_shell/videos/$videoId'
     | '/_shell/videos/'
+    | '/_shell/assignments/$assignmentId/record'
     | '/_shell/videos/$videoId/edit'
   fileRoutesById: FileRoutesById
 }
@@ -519,6 +532,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellVideosVideoIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/assignments/$assignmentId/record': {
+      id: '/_shell/assignments/$assignmentId/record'
+      path: '/assignments/$assignmentId/record'
+      fullPath: '/assignments/$assignmentId/record'
+      preLoaderRoute: typeof ShellAssignmentsAssignmentIdRecordRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/videos/$videoId/edit': {
       id: '/_shell/videos/$videoId/edit'
       path: '/edit'
@@ -561,6 +581,7 @@ interface ShellRouteChildren {
   ShellAdminVideosRoute: typeof ShellAdminVideosRoute
   ShellVideosVideoIdRoute: typeof ShellVideosVideoIdRouteWithChildren
   ShellVideosIndexRoute: typeof ShellVideosIndexRoute
+  ShellAssignmentsAssignmentIdRecordRoute: typeof ShellAssignmentsAssignmentIdRecordRoute
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
@@ -584,6 +605,8 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellAdminVideosRoute: ShellAdminVideosRoute,
   ShellVideosVideoIdRoute: ShellVideosVideoIdRouteWithChildren,
   ShellVideosIndexRoute: ShellVideosIndexRoute,
+  ShellAssignmentsAssignmentIdRecordRoute:
+    ShellAssignmentsAssignmentIdRecordRoute,
 }
 
 const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)

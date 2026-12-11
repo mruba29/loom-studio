@@ -50,6 +50,11 @@ import {
 } from "@/lib/studio-effects";
 import { useVideos } from "@/lib/video-store";
 import { formatDuration } from "@/lib/videos";
+import {
+  MAX_ASSIGNMENT_DURATION_SEC,
+  SCREENING_ASSIGNMENTS,
+  getAssignmentById,
+} from "@/lib/assignments";
 
 export const Route = createFileRoute("/_shell/record")({
   head: () => ({
@@ -98,10 +103,24 @@ const OVERLAY_STYLES: { id: NameOverlayStyle; label: string }[] = [
   { id: "gradient", label: "Glacier Ribbon" },
 ];
 
-function StudioPage() {
+export function StudioPage({
+  initialAssignmentId,
+}: { initialAssignmentId?: string | undefined } = {}) {
   const { uploadVideoFile, user } = useVideos();
   const profileName = user?.name || "Presenter";
   const profileSubtitle = user?.title || "";
+
+  const urlAssignmentId =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("assignmentId") || undefined
+      : undefined;
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(
+    getAssignmentById(initialAssignmentId)?.id ||
+      getAssignmentById(urlAssignmentId)?.id ||
+      "assignment-1",
+  );
+  const activeAssignment = getAssignmentById(selectedAssignmentId) || SCREENING_ASSIGNMENTS[0]!;
+  const [durationLimitNotice, setDurationLimitNotice] = useState(false);
 
   const r = useRecorder(profileName, profileSubtitle);
   const {
@@ -126,9 +145,9 @@ function StudioPage() {
   const [bgUploadError, setBgUploadError] = useState<string | null>(null);
 
   // Post-recording CMS metadata
-  const [title, setTitle] = useState("Product Walkthrough & Demo");
+  const [title, setTitle] = useState(`${activeAssignment.title} — ${profileName}`);
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("Product Walkthroughs");
+  const [category, setCategory] = useState(activeAssignment.title);
   const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">("public");
 
   // Upload to CMS state
@@ -143,6 +162,30 @@ function StudioPage() {
 
   const busy = r.status === "recording" || r.status === "paused";
   const wantsCam = mode === "camera" || mode === "screen-camera";
+
+  // Keep default title/category synced when switching assignments before recording
+  useEffect(() => {
+    if (r.status === "idle") {
+      setTitle(`${activeAssignment.title} — ${profileName}`);
+      setCategory(activeAssignment.title);
+    }
+  }, [activeAssignment.id, activeAssignment.title, profileName, r.status]);
+
+  // Enforce 3-minute (180s) maximum assignment recording duration
+  useEffect(() => {
+    if (r.status === "recording" && r.durationSec >= MAX_ASSIGNMENT_DURATION_SEC) {
+      setDurationLimitNotice(true);
+      r.stop();
+    }
+  }, [r.status, r.durationSec, r]);
+
+  // Track Recorded status locally until submitted to CMS
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (r.status === "stopped" && r.result && !uploadedVideoId) {
+      window.localStorage.setItem(`trustgrid_recorded_${activeAssignment.id}`, "1");
+    }
+  }, [r.status, r.result, uploadedVideoId, activeAssignment.id]);
 
   // Keep Presenter Name Overlay synced with user profile unless manually customized
   useEffect(() => {
@@ -380,9 +423,13 @@ function StudioPage() {
       const savedVideo = await uploadVideoFile(
         r.result.blob,
         {
-          title: title.trim() || "Untitled recording",
-          description: description.trim() || "Recorded with TRUSTGRID Studio.",
-          category,
+          title: title.trim() || `${activeAssignment.title} — ${profileName}`,
+          description:
+            description.trim() ||
+            `Assignment ${activeAssignment.number}: ${activeAssignment.title} — Recorded in TRUSTGRID Studio.`,
+          category: activeAssignment.title,
+          assignmentId: activeAssignment.id,
+          assignmentTitle: activeAssignment.title,
           durationSec: r.result.durationSec,
           visibility,
           status: "Published",
@@ -392,6 +439,9 @@ function StudioPage() {
       );
 
       setUploadedVideoId(savedVideo.id);
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(`trustgrid_recorded_${activeAssignment.id}`);
+      }
       r.disableCameraPreview();
 
       setTimeout(() => {
@@ -529,6 +579,60 @@ function StudioPage() {
             <span className="text-[11px]">{quality}</span>
           </div>
         </div>
+      </div>
+
+      {/* Assignment Prompt & 3-Minute Timer Banner */}
+      <div className="rounded-3xl border border-primary/25 bg-primary/5 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+              Assignment {activeAssignment.number} of {SCREENING_ASSIGNMENTS.length}
+            </span>
+            <h2 className="text-base font-black text-foreground">{activeAssignment.title}</h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                uploadedVideoId
+                  ? "bg-emerald-500/10 text-emerald-700"
+                  : r.status === "stopped" && r.result
+                    ? "bg-blue-500/10 text-blue-700"
+                    : "bg-amber-500/10 text-amber-700"
+              }`}
+            >
+              {uploadedVideoId
+                ? "Submitted"
+                : r.status === "stopped" && r.result
+                  ? "Recorded"
+                  : "Pending"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-xl border bg-card px-3 py-1 text-xs font-bold text-foreground">
+              Timer: {formatDuration(r.durationSec)} / 03:00 Max
+            </span>
+            <select
+              aria-label="Select assignment"
+              disabled={busy || r.status === "stopped"}
+              value={activeAssignment.id}
+              onChange={(e) => setSelectedAssignmentId(e.target.value)}
+              className="input-field py-1 text-xs font-semibold w-52"
+            >
+              {SCREENING_ASSIGNMENTS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.number}. {a.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <p className="text-xs sm:text-sm text-muted-foreground">
+          <strong>Prompt:</strong> {activeAssignment.prompt}
+        </p>
+        {durationLimitNotice && (
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+            Maximum recording duration of 3 minutes reached. Preview your recording below and submit
+            to CMS.
+          </p>
+        )}
       </div>
 
       {/* Three Prominent VideoZoom Mode Toggle Buttons */}

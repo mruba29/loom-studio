@@ -29,7 +29,9 @@ export const Route = createFileRoute("/_shell/admin/users")({
 });
 
 function UserManagementPage() {
-  const { usersList, updateUserRole, toggleUserStatus, addUser } = useVideos();
+  const { user, usersList, updateUserRole, toggleUserStatus, addUser } = useVideos();
+  const isAuthorized =
+    user?.role === "super_admin" || user?.userCategory === "super_admin" || user?.role === "admin";
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -68,7 +70,31 @@ function UserManagementPage() {
       moderator: "bg-amber-500/10 text-amber-700 border-amber-200",
       viewer: "bg-emerald-500/10 text-emerald-700 border-emerald-200",
     };
+    if (!isAuthorized) {
+      return (
+        <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+          <Shield className="mx-auto h-8 w-8 text-destructive" />
+          <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+          <p className="text-xs text-muted-foreground">
+            Student accounts cannot access Super Admin user management.
+          </p>
+        </div>
+      );
+    }
+
+    if (!isAuthorized) {
     return (
+      <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+        <Shield className="mx-auto h-8 w-8 text-destructive" />
+        <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+        <p className="text-xs text-muted-foreground">
+          Student accounts cannot access Super Admin user management.
+        </p>
+      </div>
+    );
+  }
+
+  return (
       <span className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase border ${map[role]}`}>
         {role}
       </span>
@@ -78,25 +104,115 @@ function UserManagementPage() {
   const statusBadge = (status: UserManagementItem["status"]) => {
     switch (status) {
       case "active":
-        return (
+        if (!isAuthorized) {
+          return (
+            <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+              <Shield className="mx-auto h-8 w-8 text-destructive" />
+              <h2 className="text-lg font-black text-foreground">
+                Access Denied — Super Admin Only
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Student accounts cannot access Super Admin user management.
+              </p>
+            </div>
+          );
+        }
+
+        if (!isAuthorized) {
+    return (
+      <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+        <Shield className="mx-auto h-8 w-8 text-destructive" />
+        <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+        <p className="text-xs text-muted-foreground">
+          Student accounts cannot access Super Admin user management.
+        </p>
+      </div>
+    );
+  }
+
+  return (
           <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Active
           </span>
         );
       case "suspended":
-        return (
+        if (!isAuthorized) {
+          return (
+            <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+              <Shield className="mx-auto h-8 w-8 text-destructive" />
+              <h2 className="text-lg font-black text-foreground">
+                Access Denied — Super Admin Only
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Student accounts cannot access Super Admin user management.
+              </p>
+            </div>
+          );
+        }
+
+        if (!isAuthorized) {
+    return (
+      <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+        <Shield className="mx-auto h-8 w-8 text-destructive" />
+        <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+        <p className="text-xs text-muted-foreground">
+          Student accounts cannot access Super Admin user management.
+        </p>
+      </div>
+    );
+  }
+
+  return (
           <span className="inline-flex items-center gap-1 text-red-600 font-semibold">
             <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Suspended
           </span>
         );
       default:
-        return (
+        if (!isAuthorized) {
+          return (
+            <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+              <Shield className="mx-auto h-8 w-8 text-destructive" />
+              <h2 className="text-lg font-black text-foreground">
+                Access Denied — Super Admin Only
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Student accounts cannot access Super Admin user management.
+              </p>
+            </div>
+          );
+        }
+
+        if (!isAuthorized) {
+    return (
+      <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+        <Shield className="mx-auto h-8 w-8 text-destructive" />
+        <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+        <p className="text-xs text-muted-foreground">
+          Student accounts cannot access Super Admin user management.
+        </p>
+      </div>
+    );
+  }
+
+  return (
           <span className="inline-flex items-center gap-1 text-amber-600 font-semibold">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Pending
           </span>
         );
     }
   };
+
+  if (!isAuthorized) {
+    return (
+      <div className="rounded-3xl border bg-card p-8 text-center shadow-card space-y-2">
+        <Shield className="mx-auto h-8 w-8 text-destructive" />
+        <h2 className="text-lg font-black text-foreground">Access Denied — Super Admin Only</h2>
+        <p className="text-xs text-muted-foreground">
+          Student accounts cannot access Super Admin user management.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

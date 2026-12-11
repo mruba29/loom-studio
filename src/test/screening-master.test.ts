@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+import { handleApiRequest } from "@/server/api";
+import { calculateSpeechAnalytics } from "@/server/transcription";
+import { MAX_ASSIGNMENT_DURATION_SEC, SCREENING_ASSIGNMENTS } from "@/lib/assignments";
+
+describe("TRUSTGRID Complete College Internship Screening Master E2E (Module 10)", () => {
+  it("verifies 5 assignments, 3-minute max duration, and exact Speech Analytics formulas", () => {
+    expect(SCREENING_ASSIGNMENTS).toHaveLength(5);
+    expect(SCREENING_ASSIGNMENTS.map((a) => a.title)).toEqual([
+      "Schooling and Education",
+      "Hobbies and Interests",
+      "Career Goals",
+      "Tough Situations",
+      "Technical Skills and Projects",
+    ]);
+    for (const a of SCREENING_ASSIGNMENTS) {
+      expect(a.maxDurationSec).toBe(180);
+      expect(MAX_ASSIGNMENT_DURATION_SEC).toBe(180);
+    }
+
+    // Exact formula check: 12 words, 2 sentences, 60s duration -> 6 avg W/S, 12 WPM
+    const metrics = calculateSpeechAnalytics(
+      [
+        { time: 0, text: "I studied engineering at Ramco Institute." },
+        { time: 10, text: "I enjoy building reliable AI systems." },
+      ],
+      60,
+    );
+    expect(metrics.totalWords).toBe(12);
+    expect(metrics.totalSentences).toBe(2);
+    expect(metrics.avgWordsPerSentence).toBe(6);
+    expect(metrics.speakingDurationSec).toBe(60);
+    expect(metrics.wordsPerMinute).toBe(12);
+    expect(metrics.disclaimer.toLowerCase()).toContain("do not determine personality");
+
+    // Empty audio / no speech check
+    const emptyMetrics = calculateSpeechAnalytics([], 30);
+    expect(emptyMetrics.totalWords).toBe(0);
+    expect(emptyMetrics.totalSentences).toBe(0);
+    expect(emptyMetrics.avgWordsPerSentence).toBe(0);
+    expect(emptyMetrics.wordsPerMinute).toBe(0);
+  });
+
+  it("runs full 2-student + 1-Super-Admin screening workflow with CMS storage, URL sharing, and RBAC security", async () => {
+    const ts = Date.now();
+    const s1Email = `student1.${ts}@rit.edu`;
+    const s2Email = `student2.${ts}@rit.edu`;
+
+    // TEST 1: Register Student 1 & Student 2
+    const reg1 = await handleApiRequest(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Student One",
+          email: s1Email,
+          phone: "+91 90000 00001",
+          password: "Student1Pass!",
+          confirmPassword: "Student1Pass!",
+          role: "creator",
+          userCategory: "direct_user",
+        }),
+      }),
+    );
+    expect(reg1.status).toBe(201);
+    const s1 = ((await reg1.json()) as { user: { id: string } }).user;
+
+    const reg2 = await handleApiRequest(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Student Two",
+          email: s2Email,
+          phone: "+91 90000 00002",
+          password: "Student2Pass!",
+          confirmPassword: "Student2Pass!",
+          role: "creator",
+          userCategory: "direct_user",
+        }),
+      }),
+    );
+    expect(reg2.status).toBe(201);
+    const s2 = ((await reg2.json()) as { user: { id: string } }).user;
+
+    // Login & Logout check for Student 1
+    const login1 = await handleApiRequest(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: s1Email, password: "Student1Pass!" }),
+      }),
+    );
+    expect(login1.status).toBe(200);
+    const s1Cookie = (login1.headers.get("set-cookie") || "").split(";")[0] || "";
+    expect(s1Cookie).toContain("loom_session=");
+
+    // TEST 3 & 4: Student 1 submits all 4 assignments (3 public, 1 private)
+    const createdVideoIds: Array<{ id: string; ownerId: string }> = [];
+    let s1PrivateVideoId = "";
+    let s1PublicVideoId = "";
+
+    for (let i = 0; i < SCREENING_ASSIGNMENTS.length; i++) {
+      const a = SCREENING_ASSIGNMENTS[i]!;
+      const vis = i === 3 ? "private" : "public";
+      const fd = new FormData();
+      fd.append("file", new Blob([`video-bytes-${a.id}`], { type: "video/webm" }), `${a.id}.webm`);
+      fd.append("title", `${a.title} — Student One`);
+      fd.append("assignmentId", a.id);
+      fd.append("assignmentTitle", a.title);
+      fd.append("durationSec", "45");
+      fd.append("visibility", vis);
+      fd.append("autoTranscribe", "false");
+
+      const upRes = await handleApiRequest(
+        new Request("http://localhost/api/videos/upload", {
+          method: "POST",
+          headers: { cookie: s1Cookie },
+          body: fd,
+        }),
+      );
+      expect(upRes.status).toBe(201);
+      const upJson = (await upRes.json()) as {
+        video: { id: string; assignmentId: string; assignmentTitle: string; cmsUrl: string };
+        playbackUrl: string;
+      };
+      expect(upJson.video.assignmentId).toBe(a.id);
+      expect(upJson.video.assignmentTitle).toBe(a.title);
+      expect(upJson.video.cmsUrl).toBe(`/videos/${upJson.video.id}`);
+      createdVideoIds.push({ id: upJson.video.id, ownerId: s1.id });
+      if (i === 0) s1PublicVideoId = upJson.video.id;
+      if (i === 3) s1PrivateVideoId = upJson.video.id;
+    }
+
+    // Student 2 submits only Assignment 1 (leaving 3 pending)
+    const fd2 = new FormData();
+    fd2.append("file", new Blob(["s2-video-bytes"], { type: "video/webm" }), "s2-a1.webm");
+    fd2.append("title", "Schooling and Education — Student Two");
+    fd2.append("assignmentId", "assignment-1");
+    fd2.append("assignmentTitle", "Schooling and Education");
+    fd2.append("durationSec", "60");
+    fd2.append("visibility", "private");
+    fd2.append("autoTranscribe", "false");
+
+    const s2Up = await handleApiRequest(
+      new Request("http://localhost/api/videos/upload", {
+        method: "POST",
+        headers: { "x-user-id": s2.id },
+        body: fd2,
+      }),
+    );
+    expect(s2Up.status).toBe(201);
+    const s2VideoId = ((await s2Up.json()) as { video: { id: string } }).video.id;
+    createdVideoIds.push({ id: s2VideoId, ownerId: s2.id });
+
+    // TEST 5 & 8: Shared URL & Security Isolation
+    // Unauthenticated session can open public CMS video, but blocked (403) on private video
+    const openPub = await handleApiRequest(
+      new Request(`http://localhost/api/videos/${s1PublicVideoId}`, { method: "GET" }),
+    );
+    expect(openPub.status).toBe(200);
+    const openPubJson = (await openPub.json()) as { playbackUrl: string };
+    const playRes = await handleApiRequest(
+      new Request(`http://localhost${openPubJson.playbackUrl}`, { method: "GET" }),
+    );
+    expect(playRes.status).toBe(200);
+
+    const openPrivUnauth = await handleApiRequest(
+      new Request(`http://localhost/api/videos/${s1PrivateVideoId}`, { method: "GET" }),
+    );
+    expect(openPrivUnauth.status).toBe(403);
+
+    // Student 1 cannot view Student 2's private video (403)
+    const crossStudentRes = await handleApiRequest(
+      new Request(`http://localhost/api/videos/${s2VideoId}`, {
+        method: "GET",
+        headers: { "x-user-id": s1.id },
+      }),
+    );
+    expect(crossStudentRes.status).toBe(403);
+
+    // Student cannot access Super Admin screening summary (403)
+    const studentAdminRes = await handleApiRequest(
+      new Request("http://localhost/api/admin/screening-summary", {
+        method: "GET",
+        headers: { "x-user-id": s1.id },
+      }),
+    );
+    expect(studentAdminRes.status).toBe(403);
+
+    // TEST 7: Super Admin Login & Screening Summary across both students
+    const adminLogin = await handleApiRequest(
+      new Request("http://localhost/api/auth/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", email: "admin@loomstudio.io", name: "Ruba" }),
+      }),
+    );
+    expect(adminLogin.status).toBe(200);
+    const adminCookie = (adminLogin.headers.get("set-cookie") || "").split(";")[0] || "";
+
+    const summaryRes = await handleApiRequest(
+      new Request("http://localhost/api/admin/screening-summary", {
+        method: "GET",
+        headers: { cookie: adminCookie },
+      }),
+    );
+    expect(summaryRes.status).toBe(200);
+    const summary = (await summaryRes.json()) as {
+      stats: { totalStudents: number; totalSubmissions: number; pendingAssignments: number };
+      students: Array<{
+        id: string;
+        completedCount: number;
+        overallStatus: string;
+        assignments: Record<string, { status: string; videoId?: string }>;
+      }>;
+    };
+
+    expect(summary.stats.totalStudents).toBeGreaterThanOrEqual(2);
+    const st1Row = summary.students.find((s) => s.id === s1.id);
+    const st2Row = summary.students.find((s) => s.id === s2.id);
+    expect(st1Row?.completedCount).toBe(5);
+    expect(st1Row?.overallStatus).toBe("Completed");
+    expect(st1Row?.assignments["assignment-5"]?.status).toBe("Submitted");
+    expect(st2Row?.completedCount).toBe(1);
+    expect(st2Row?.overallStatus).toBe("In Progress");
+    expect(st2Row?.assignments["assignment-2"]?.status).toBe("Pending");
+    expect(st2Row?.assignments["assignment-5"]?.status).toBe("Pending");
+
+    // Cleanup test videos
+    for (const item of createdVideoIds) {
+      await handleApiRequest(
+        new Request(`http://localhost/api/videos/${item.id}`, {
+          method: "DELETE",
+          headers: { "x-user-id": item.ownerId },
+        }),
+      );
+    }
+  });
+});

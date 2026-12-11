@@ -18,11 +18,15 @@ import {
   Loader2,
   FileVideo,
   AlertCircle,
+  Link2,
+  Check,
+  Award,
 } from "lucide-react";
 import { useState, useRef } from "react";
 import { useVideos } from "@/lib/video-store";
 import { EmptyState, VideoGrid } from "@/components/video-card";
 import { filterAndSort } from "@/lib/videos";
+import { SCREENING_ASSIGNMENTS } from "@/lib/assignments";
 
 export const Route = createFileRoute("/_shell/dashboard")({
   head: () => ({
@@ -61,9 +65,16 @@ function DashboardPage() {
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const recent = filterAndSort(videos, "", "newest").slice(0, 6);
+  const isAdminUser =
+    user?.role === "super_admin" || user?.userCategory === "super_admin" || user?.role === "admin";
+  const myVideos = user
+    ? videos.filter((v) => v.ownerId === user.id || v.author?.id === user.id)
+    : [];
+  const scopedVideos = isAdminUser ? videos : myVideos;
+  const recent = filterAndSort(scopedVideos, "", "newest").slice(0, 6);
 
   // Compute live backend/client metrics
   const totalVideos = stats?.totalVideos ?? videos.length;
@@ -230,38 +241,162 @@ function DashboardPage() {
               currentRole === "org_admin" ||
               currentRole === "admin" ||
               currentRole === "creator") && (
-              <>
-                <Link
-                  to="/record"
-                  className="btn bg-background text-primary hover:bg-background/90 px-5 py-3 font-bold shadow-card"
-                >
-                  <Circle className="h-4 w-4 fill-recording text-recording animate-pulse" />
-                  <span>Start Recording</span>
-                </Link>
-                <button
-                  onClick={() => {
-                    setUploadError(null);
-                    setUploadModalOpen(true);
-                  }}
-                  className="btn bg-white/20 hover:bg-white/30 text-white backdrop-blur-md px-4 py-3 font-semibold"
-                >
-                  <Upload className="h-4 w-4" />
-                  <span>Upload Video</span>
-                </button>
-              </>
+              <Link
+                to="/record"
+                className="btn bg-background text-primary hover:bg-background/90 px-5 py-3 font-bold shadow-card"
+              >
+                <Circle className="h-4 w-4 fill-recording text-recording animate-pulse" />
+                <span>Start Recording</span>
+              </Link>
+            )}
+            {isAdminUser && (
+              <Link
+                to="/admin/videos"
+                className="btn bg-white/20 hover:bg-white/30 text-white backdrop-blur-md px-4 py-3 font-semibold"
+              >
+                <Award className="h-4 w-4" />
+                <span>Super Admin Dashboard</span>
+              </Link>
             )}
             <Link
-              to="/portal"
+              to="/videos"
               className="btn bg-black/20 hover:bg-black/30 text-white backdrop-blur-md px-4 py-3 font-semibold"
             >
-              <Compass className="h-4 w-4" />
-              <span>Explore Portal</span>
+              <VideoIcon className="h-4 w-4" />
+              <span>My CMS Videos</span>
             </Link>
           </div>
         </div>
 
         {/* Ambient background blur elements */}
         <div className="absolute -right-10 -bottom-10 h-64 w-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
+      </section>
+
+      {/* Five To-Do Video Screening Assignments */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-foreground flex items-center gap-2">
+              <Award className="h-4 w-4 text-primary" />
+              Student Video App — 5 To-Do Recording Assignments
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Record each assignment directly in the studio (maximum 3 minutes per recording).
+              Submissions save automatically to CMS and trigger Speech Analytics.
+            </p>
+          </div>
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+            {
+              SCREENING_ASSIGNMENTS.filter((a) =>
+                myVideos.some(
+                  (v) =>
+                    v.assignmentId === a.id ||
+                    v.title.toLowerCase().includes(a.title.toLowerCase()),
+                ),
+              ).length
+            }{" "}
+            / {SCREENING_ASSIGNMENTS.length} Submitted
+          </span>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {SCREENING_ASSIGNMENTS.map((assignment) => {
+            const submission = myVideos.find(
+              (v) =>
+                v.assignmentId === assignment.id ||
+                v.title.toLowerCase().includes(assignment.title.toLowerCase()) ||
+                (v.category || "").toLowerCase() === assignment.title.toLowerCase(),
+            );
+            const locallyRecorded =
+              typeof window !== "undefined" &&
+              window.localStorage.getItem(`trustgrid_recorded_${assignment.id}`) === "1";
+            const isFailed =
+              submission &&
+              ["failed", "rejected"].includes((submission.status || "").toLowerCase());
+            const statusLabel = submission
+              ? isFailed
+                ? "Failed"
+                : "Submitted"
+              : locallyRecorded
+                ? "Recorded"
+                : "Pending";
+
+            return (
+              <div
+                key={assignment.id}
+                className="rounded-2xl border bg-card p-5 shadow-card flex flex-col justify-between gap-4 hover:border-primary/40 transition"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                      Assignment {assignment.number} of 5 · Max 3:00
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        statusLabel === "Submitted"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                          : statusLabel === "Recorded"
+                            ? "bg-blue-500/10 text-blue-700 border border-blue-500/20"
+                            : statusLabel === "Failed"
+                              ? "bg-destructive/10 text-destructive border border-destructive/20"
+                              : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-black text-foreground">{assignment.title}</h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {assignment.prompt}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                  <Link
+                    to="/assignments/$assignmentId/record"
+                    params={{ assignmentId: assignment.id }}
+                    className="btn btn-primary py-2 px-3.5 text-xs font-bold"
+                  >
+                    <Circle className="h-3.5 w-3.5 fill-current" />
+                    <span>{submission ? "Re-record Assignment" : "Record Assignment"}</span>
+                  </Link>
+
+                  {submission && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (typeof window !== "undefined") {
+                            await navigator.clipboard?.writeText(
+                              `${window.location.origin}/videos/${submission.id}`,
+                            );
+                            setCopiedId(submission.id);
+                            setTimeout(() => setCopiedId(null), 2000);
+                          }
+                        }}
+                        className="btn btn-outline py-1.5 px-2.5 text-xs"
+                      >
+                        {copiedId === submission.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedId === submission.id ? "Copied" : "Copy URL"}</span>
+                      </button>
+                      <Link
+                        to="/videos/$videoId"
+                        params={{ videoId: submission.id }}
+                        className="btn btn-outline py-1.5 px-3 text-xs font-semibold"
+                      >
+                        Watch CMS
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Primary CMS Status Metrics Grid (Module 1 CMS Dashboard Requirements) */}

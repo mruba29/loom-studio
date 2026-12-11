@@ -85,7 +85,7 @@ function makeSvgDataUrl(svg: string): string {
 export const PRESET_BACKGROUNDS: PresetBackground[] = [
   {
     id: "glacier-studio",
-    label: "Professional Studio",
+    label: "Modern Studio",
     imageUrl: "/backgrounds/professional-studio.jpg",
     accentColor: "#10b981",
     dataUrl: makeSvgDataUrl(`
@@ -119,7 +119,7 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
   },
   {
     id: "modern-office",
-    label: "Corporate Office",
+    label: "Professional Office",
     imageUrl: "/backgrounds/corporate-office.jpg",
     accentColor: "#38bdf8",
     dataUrl: makeSvgDataUrl(`
@@ -231,7 +231,8 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
   },
   {
     id: "aurora-calm",
-    label: "Aurora Presentation",
+    label: "Corporate Office",
+    imageUrl: "/backgrounds/corporate-office.jpg",
     accentColor: "#2dd4bf",
     dataUrl: makeSvgDataUrl(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">

@@ -76,6 +76,15 @@ function VideoPlayerPage() {
     provider?: string | undefined;
     noSpeech: boolean;
     transcript: { time: number; text: string }[];
+    speechAnalytics?: {
+      totalWords: number;
+      totalSentences: number;
+      avgWordsPerSentence: number;
+      speakingDurationSec: number;
+      wordsPerMinute: number;
+      transcriptText: string;
+      disclaimer: string;
+    } | null;
     sttConfigured: boolean | null;
   }>({
     status: "Not Started",
@@ -154,6 +163,15 @@ function VideoPlayerPage() {
         transcriptionProvider?: string;
         transcriptionNoSpeech?: boolean;
         transcript?: { time: number; text: string }[];
+        speechAnalytics?: {
+          totalWords: number;
+          totalSentences: number;
+          avgWordsPerSentence: number;
+          speakingDurationSec: number;
+          wordsPerMinute: number;
+          transcriptText: string;
+          disclaimer: string;
+        } | null;
         sttConfigured?: boolean;
       };
       setTranscriptionState({
@@ -163,6 +181,7 @@ function VideoPlayerPage() {
         provider: data.transcriptionProvider,
         noSpeech: !!data.transcriptionNoSpeech,
         transcript: Array.isArray(data.transcript) ? data.transcript : [],
+        speechAnalytics: data.speechAnalytics ?? null,
         sttConfigured: typeof data.sttConfigured === "boolean" ? data.sttConfigured : null,
       });
     } catch {
@@ -736,6 +755,72 @@ function VideoPlayerPage() {
                     />
                   </div>
                 </div>
+
+                {/* Speech Analytics Summary (Module 6) */}
+                {(transcriptionState.speechAnalytics || video.speechAnalytics) && (
+                  <div className="rounded-xl border bg-muted/30 p-3.5 space-y-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                      <div className="rounded-lg bg-card p-2 border">
+                        <span className="block text-[10px] text-muted-foreground font-semibold">
+                          Total Words
+                        </span>
+                        <span className="text-sm font-black">
+                          {
+                            (transcriptionState.speechAnalytics || video.speechAnalytics)!
+                              .totalWords
+                          }
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-card p-2 border">
+                        <span className="block text-[10px] text-muted-foreground font-semibold">
+                          Total Sentences
+                        </span>
+                        <span className="text-sm font-black">
+                          {
+                            (transcriptionState.speechAnalytics || video.speechAnalytics)!
+                              .totalSentences
+                          }
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-card p-2 border">
+                        <span className="block text-[10px] text-muted-foreground font-semibold">
+                          Avg Words / Sent
+                        </span>
+                        <span className="text-sm font-black">
+                          {
+                            (transcriptionState.speechAnalytics || video.speechAnalytics)!
+                              .avgWordsPerSentence
+                          }
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-card p-2 border">
+                        <span className="block text-[10px] text-muted-foreground font-semibold">
+                          Speaking Duration
+                        </span>
+                        <span className="text-sm font-black">
+                          {formatDuration(
+                            (transcriptionState.speechAnalytics || video.speechAnalytics)!
+                              .speakingDurationSec,
+                          )}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-card p-2 border">
+                        <span className="block text-[10px] text-muted-foreground font-semibold">
+                          Words / Min
+                        </span>
+                        <span className="text-sm font-black">
+                          {
+                            (transcriptionState.speechAnalytics || video.speechAnalytics)!
+                              .wordsPerMinute
+                          }
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      {(transcriptionState.speechAnalytics || video.speechAnalytics)!.disclaimer}
+                    </p>
+                  </div>
+                )}
 
                 {(effectiveTranscriptionStatus === "Queued" ||
                   effectiveTranscriptionStatus === "Processing") && (

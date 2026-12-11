@@ -1,9 +1,11 @@
 import {
+  calculateSpeechAnalytics,
   enqueueTranscriptionJob,
   getDefaultTranscriptionLanguage,
   getSttProviderConfig,
   SUPPORTED_TRANSCRIPTION_LANGUAGES,
 } from "./transcription";
+import { SCREENING_ASSIGNMENTS, getAssignmentById } from "../lib/assignments";
 import {
   listVideos,
   getVideoById,
@@ -35,6 +37,7 @@ import {
 import {
   createRegisteredUser,
   findUserByEmail,
+  listRegisteredUsers,
   toSafeUser,
   updateRegisteredUser,
   verifyPassword,
@@ -554,6 +557,151 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       }
     }
 
+    // 1B. GET /api/admin/screening-summary - Super Admin College Screening Dashboard (RBAC enforced)
+    if (pathname === "/api/admin/screening-summary" && method === "GET") {
+      const user = getOptionalAuthenticatedUser(request);
+      if (!user || (!isSuperAdmin(user) && user.role !== "admin")) {
+        return errorResponse("Forbidden: Super Admin access required.", 403);
+      }
+
+      const allRegistered = listRegisteredUsers();
+      const studentUsers = allRegistered.filter(
+        (u) => u.role !== "super_admin" && u.role !== "admin" && u.userCategory !== "super_admin",
+      );
+      const allVideos = listVideos();
+
+      const studentSummaries = studentUsers.map((student) => {
+        const studentVideos = allVideos.filter(
+          (v) => v.ownerId === student.id || v.author?.id === student.id,
+        );
+
+        const assignmentsMap: Record<
+          string,
+          {
+            assignmentId: string;
+            assignmentTitle: string;
+            status: "Submitted" | "Completed" | "Processing" | "Failed" | "Pending";
+            videoId?: string;
+            cmsUrl?: string;
+            playbackUrl?: string;
+            durationSec?: number;
+            createdAt?: string;
+            transcriptionStatus?: string;
+            speechAnalytics?: VideoRecord["speechAnalytics"];
+          }
+        > = {};
+
+        let completedCount = 0;
+        for (const a of SCREENING_ASSIGNMENTS) {
+          const matched = studentVideos.find(
+            (v) =>
+              v.assignmentId === a.id ||
+              v.title.toLowerCase().includes(a.title.toLowerCase()) ||
+              v.category.toLowerCase() === a.title.toLowerCase(),
+          );
+          if (!matched) {
+            assignmentsMap[a.id] = {
+              assignmentId: a.id,
+              assignmentTitle: a.title,
+              status: "Pending",
+            };
+          } else {
+            const vStat = (matched.status || "Published").toLowerCase();
+            const status: "Submitted" | "Completed" | "Processing" | "Failed" | "Pending" =
+              vStat === "failed" || vStat === "rejected"
+                ? "Failed"
+                : vStat === "processing" || vStat === "uploading"
+                  ? "Processing"
+                  : "Submitted";
+            if (status === "Submitted") completedCount++;
+            const token = generateSignedPlaybackToken(matched.id);
+            assignmentsMap[a.id] = {
+              assignmentId: a.id,
+              assignmentTitle: a.title,
+              status,
+              videoId: matched.id,
+              cmsUrl: matched.cmsUrl || `/videos/${matched.id}`,
+              playbackUrl: `/api/videos/${matched.id}/playback?token=${token}`,
+              durationSec: matched.durationSec,
+              createdAt: matched.createdAt,
+              transcriptionStatus: matched.transcriptionStatus || "Not Started",
+              speechAnalytics:
+                matched.speechAnalytics ||
+                (matched.transcript?.length
+                  ? calculateSpeechAnalytics(matched.transcript, matched.durationSec || 0)
+                  : undefined),
+            };
+          }
+        }
+
+        const overallStatus =
+          completedCount === SCREENING_ASSIGNMENTS.length
+            ? "Completed"
+            : completedCount > 0
+              ? "In Progress"
+              : "Pending";
+
+        return {
+          id: student.id,
+          name: student.name,
+          email: student.email,
+          phone: student.phone,
+          organization: student.organization,
+          designation: student.designation,
+          accountStatus: student.accountStatus,
+          createdAt: student.createdAt,
+          completedCount,
+          totalAssignments: SCREENING_ASSIGNMENTS.length,
+          overallStatus,
+          assignments: assignmentsMap,
+        };
+      });
+
+      const studentVideosAll = allVideos
+        .filter((v) => !v.isSample)
+        .map((v) => {
+          const token = generateSignedPlaybackToken(v.id);
+          return {
+            ...v,
+            cmsUrl: v.cmsUrl || `/videos/${v.id}`,
+            playbackUrl: `/api/videos/${v.id}/playback?token=${token}`,
+            speechAnalytics:
+              v.speechAnalytics ||
+              (v.transcript?.length
+                ? calculateSpeechAnalytics(v.transcript, v.durationSec || 0)
+                : undefined),
+          };
+        });
+
+      const totalStudents = studentSummaries.length;
+      const totalSlots = totalStudents * SCREENING_ASSIGNMENTS.length;
+      const completedAssignments = studentSummaries.reduce((acc, s) => acc + s.completedCount, 0);
+      const processingVideos = studentVideosAll.filter(
+        (v) =>
+          (v.status || "").toLowerCase() === "processing" ||
+          v.transcriptionStatus === "Processing" ||
+          v.transcriptionStatus === "Queued",
+      ).length;
+      const failedSubmissions = studentVideosAll.filter(
+        (v) =>
+          ["failed", "rejected"].includes((v.status || "").toLowerCase()) ||
+          v.transcriptionStatus === "Failed",
+      ).length;
+
+      return jsonResponse({
+        stats: {
+          totalStudents,
+          totalSubmissions: studentVideosAll.length,
+          completedAssignments,
+          pendingAssignments: Math.max(0, totalSlots - completedAssignments),
+          processingVideos,
+          failedSubmissions,
+        },
+        students: studentSummaries,
+        videos: studentVideosAll,
+      });
+    }
+
     // 1. GET /api/stats - Scoped CMS platform metrics
     if (pathname === "/api/stats" && method === "GET") {
       const user = getAuthenticatedUser(request);
@@ -704,7 +852,14 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         (formData.get("title") as string)?.trim() || originalFilename.replace(/\.[^/.]+$/, "");
       const description =
         (formData.get("description") as string)?.trim() || "Uploaded to TRUSTGRID";
-      const category = (formData.get("category") as string)?.trim() || "Product Walkthroughs";
+      const category = (formData.get("category") as string)?.trim() || "Screening Assignment";
+      const rawAssignmentId = (formData.get("assignmentId") as string)?.trim() || undefined;
+      const matchedAssignment = getAssignmentById(rawAssignmentId);
+      const assignmentId = matchedAssignment?.id || rawAssignmentId;
+      const assignmentTitle =
+        (formData.get("assignmentTitle") as string)?.trim() ||
+        matchedAssignment?.title ||
+        undefined;
       const durationSec = parseInt((formData.get("durationSec") as string) || "0", 10);
       const visibility = ((formData.get("visibility") as string) || "public") as VideoVisibility;
       const status = ((formData.get("status") as string) || "Published") as VideoStatus;
@@ -745,8 +900,13 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         favorite: false,
         shared: visibility !== "private",
         isSample: false,
-        category,
-        tags: ["Upload", category],
+        category: assignmentTitle || category,
+        ...(assignmentId ? { assignmentId } : {}),
+        ...(assignmentTitle ? { assignmentTitle } : {}),
+        cmsUrl: `/videos/${videoId}`,
+        tags: assignmentId
+          ? ["Assignment", assignmentId, assignmentTitle || category]
+          : ["Upload", category],
         chapters: [],
         transcript: [],
         transcriptionStatus: autoTranscribe ? "Queued" : "Not Started",
@@ -908,6 +1068,11 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           transcriptionNoSpeech: !!video.transcriptionNoSpeech,
           transcriptionUpdatedAt: video.transcriptionUpdatedAt,
           transcript: video.transcript || [],
+          speechAnalytics:
+            video.speechAnalytics ||
+            (video.transcript?.length
+              ? calculateSpeechAnalytics(video.transcript, video.durationSec || 0)
+              : null),
           sttConfigured: stt.configured,
         });
       }

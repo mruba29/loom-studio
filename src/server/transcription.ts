@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { getVideoById, updateVideo } from "./db";
 import { getVideoStoragePath, videoFileExists } from "./storage";
 import { generateUniqueId, syncTranscriptToGoogleSheets } from "./sheets";
-import type { TranscriptionStatus } from "./types";
+import type { SpeechAnalyticsMetrics, TranscriptionStatus } from "./types";
 
 const execFileAsync = promisify(execFile);
 
@@ -67,6 +67,60 @@ export function getSttProviderConfig(): {
   if (deepgramKey) return { configured: true, provider: "deepgram", apiKey: deepgramKey };
 
   return { configured: false, provider: null, apiKey: null };
+}
+
+export const SPEECH_ANALYTICS_DISCLAIMER =
+  "Speech analytics measure word count, sentence length, speaking duration, and words per minute from the extracted transcript. They do not determine personality, honesty, or authenticity.";
+
+/**
+ * Computes exact Module 6 Speech Analytics from transcript segments and speaking duration.
+ * - Average Words Per Sentence = Total Words / Total Sentences
+ * - Words Per Minute = Total Words / Speaking Duration in Minutes
+ */
+export function calculateSpeechAnalytics(
+  segments: TranscriptSegment[],
+  durationSec: number,
+): SpeechAnalyticsMetrics {
+  const transcriptText = segments
+    .map((s) => s.text.trim())
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  const words = transcriptText ? transcriptText.split(/\s+/).filter(Boolean) : [];
+  const totalWords = words.length;
+
+  let totalSentences = 0;
+  if (transcriptText) {
+    const sentenceMatches = transcriptText
+      .split(/[.!?]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    totalSentences = sentenceMatches.length > 0 ? sentenceMatches.length : 1;
+  }
+
+  const avgWordsPerSentence =
+    totalSentences > 0 ? Number((totalWords / totalSentences).toFixed(2)) : 0;
+
+  const lastSegmentSec =
+    segments.length > 0 ? Math.max(...segments.map((s) => Number(s.time) || 0)) : 0;
+  const speakingDurationSec =
+    durationSec > 0 ? durationSec : lastSegmentSec > 0 ? lastSegmentSec : 0;
+
+  const durationMinutes = speakingDurationSec / 60;
+  const wordsPerMinute =
+    durationMinutes > 0 && totalWords > 0 ? Number((totalWords / durationMinutes).toFixed(2)) : 0;
+
+  return {
+    totalWords,
+    totalSentences,
+    avgWordsPerSentence,
+    speakingDurationSec: Number(speakingDurationSec.toFixed(2)),
+    wordsPerMinute,
+    transcriptText,
+    calculatedAt: new Date().toISOString(),
+    disclaimer: SPEECH_ANALYTICS_DISCLAIMER,
+  };
 }
 
 function formatTranscriptTextForSheet(segments: TranscriptSegment[], noSpeech: boolean): string {
@@ -423,6 +477,7 @@ export async function processTranscriptionJob(videoId: string): Promise<{
       const finalLanguage =
         language === "auto" && result.detectedLanguage ? result.detectedLanguage : language;
       const completedAt = new Date().toISOString();
+      const speechAnalytics = calculateSpeechAnalytics(result.segments, video.durationSec || 0);
 
       updateVideo(videoId, {
         transcript: result.segments,
@@ -432,6 +487,7 @@ export async function processTranscriptionJob(videoId: string): Promise<{
         transcriptionNoSpeech: result.noSpeech,
         transcriptionError: undefined,
         transcriptionUpdatedAt: completedAt,
+        speechAnalytics,
       });
 
       await syncTranscriptToGoogleSheets("completed", {
